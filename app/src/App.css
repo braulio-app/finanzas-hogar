@@ -1,3 +1,23 @@
+/* ===================================================
+   FINANZAS DEL HOGAR 2.0 — VERDE CONFIANZA
+   Diseño profesional, tipografía equilibrada y móvil.
+   Hoja completa: reemplaza app/src/App.css.
+   =================================================== */
+
+:root {
+  font-family: Inter, "Segoe UI", Arial, Helvetica, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --verde-principal: #176B52;
+  --verde-oscuro: #18372C;
+  --fondo-app: #F5F8F6;
+  --menta: #EAF5EF;
+  --texto-secundario: #61746A;
+  --borde-ui: #DFE9E3;
+  --sombra-ui: 0 8px 24px rgba(24, 55, 44, .055);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -10,13 +30,10 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  font-family:
-    Inter,
-    Arial,
-    Helvetica,
-    sans-serif;
-  background: #f3f7f5;
-  color: #20352d;
+  font-family: Inter, "Segoe UI", Arial, Helvetica, sans-serif;
+  line-height: 1.55;
+  background: #F5F8F6;
+  color: #263B31;
 }
 
 button,
@@ -65,8 +82,8 @@ select:focus-visible {
 }
 
 .tema-claro {
-  background: #f3f7f5;
-  color: #20352d;
+  background: #F5F8F6;
+  color: #263B31;
 }
 
 .tema-oscuro {
@@ -77,7 +94,7 @@ select:focus-visible {
 .app {
   width: min(1120px, 92%);
   margin: 0 auto;
-  padding: 32px 0 110px;
+  padding: 28px 0 110px;
 }
 
 /* =========================
@@ -89,14 +106,14 @@ select:focus-visible {
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  padding: 32px;
+  padding: 30px 32px;
   margin-bottom: 20px;
-  border-radius: 26px;
+  border-radius: 22px;
   background:
     linear-gradient(
       135deg,
-      #174c3c,
-      #28745b
+      #176B52,
+      #287B60
     );
   color: white;
   box-shadow:
@@ -106,16 +123,17 @@ select:focus-visible {
 
 .encabezado h1 {
   margin: 6px 0 10px;
-  font-size:
-    clamp(2rem, 5vw, 3.3rem);
+  font-size: clamp(2rem, 4.5vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
   line-height: 1.05;
 }
 
 .etiqueta {
   margin: 0;
   font-size: 0.78rem;
-  font-weight: 900;
-  letter-spacing: 0.18em;
+  font-weight: 650;
+  letter-spacing: 0.09em;
   color: #c3eadb;
 }
 
@@ -148,7 +166,7 @@ select:focus-visible {
   gap: 8px;
   padding: 7px;
   margin-bottom: 20px;
-  border: 1px solid #dce8e2;
+  border: 1px solid #DFE9E3;
   border-radius: 17px;
   background: white;
   box-shadow:
@@ -157,13 +175,13 @@ select:focus-visible {
 }
 
 .navegacion-principal button {
-  min-height: 50px;
+  min-height: 52px;
   padding: 10px 12px;
   border: 0;
   border-radius: 11px;
   background: transparent;
-  color: #53665e;
-  font-weight: 800;
+  color: #536A5D;
+  font-weight: 600;
   transition:
     background 0.15s ease,
     color 0.15s ease,
@@ -179,7 +197,7 @@ select:focus-visible {
 }
 
 .navegacion-principal button.activo {
-  background: #174c3c;
+  background: #176B52;
   color: white;
 }
 
@@ -188,10 +206,10 @@ select:focus-visible {
 ========================= */
 
 .panel {
-  padding: 27px;
+  padding: 26px;
   margin-bottom: 20px;
-  border: 1px solid #dce8e2;
-  border-radius: 21px;
+  border: 1px solid #DFE9E3;
+  border-radius: 20px;
   background: white;
   box-shadow:
     0 8px 24px
@@ -200,12 +218,14 @@ select:focus-visible {
 
 .panel h2 {
   margin: 0 0 18px;
-  color: #174c3c;
+  color: #176B52;
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 
 .subtitulo-panel,
 .ayuda-campo {
-  color: #6f817a;
+  color: #64796C;
   line-height: 1.6;
 }
 
@@ -215,10 +235,10 @@ select:focus-visible {
 
 .etiqueta-seccion {
   margin: 0 0 6px;
-  color: #71847c;
+  color: #64796C;
   font-size: 0.74rem;
-  font-weight: 900;
-  letter-spacing: 0.12em;
+  font-weight: 650;
+  letter-spacing: 0.075em;
 }
 
 /* =========================
@@ -250,11 +270,11 @@ select:focus-visible {
   width: 100%;
   min-height: 48px;
   padding: 12px 14px;
-  border: 1px solid #cdded6;
+  border: 1px solid #C9DCD1;
   border-radius: 11px;
   outline: none;
-  background: #fbfdfc;
-  color: #20352d;
+  background: #FFFFFF;
+  color: #263B31;
 }
 
 .boton-mes {
@@ -263,10 +283,10 @@ select:focus-visible {
   min-height: 48px;
   border: 0;
   border-radius: 11px;
-  background: #edf3f0;
-  color: #174c3c;
+  background: #EAF5EF;
+  color: #176B52;
   font-size: 1.5rem;
-  font-weight: 900;
+  font-weight: 650;
 }
 
 .boton-nuevo-mes,
@@ -275,9 +295,9 @@ select:focus-visible {
   padding: 10px 16px;
   border: 1px solid #bdd4c9;
   border-radius: 11px;
-  background: #eef7f3;
-  color: #174c3c;
-  font-weight: 800;
+  background: #EAF5EF;
+  color: #176B52;
+  font-weight: 600;
 }
 
 .boton-nuevo-mes:hover,
@@ -305,8 +325,8 @@ select:focus-visible {
   gap: 11px;
   min-width: 0;
   padding: 22px;
-  border: 1px solid #dce8e2;
-  border-radius: 19px;
+  border: 1px solid #DFE9E3;
+  border-radius: 18px;
   background: white;
   box-shadow:
     0 8px 24px
@@ -320,15 +340,15 @@ select:focus-visible {
 }
 
 .tarjeta span {
-  color: #687c74;
-  font-weight: 700;
+  color: #61746A;
+  font-weight: 550;
 }
 
 .tarjeta strong {
   overflow-wrap: anywhere;
-  color: #174c3c;
-  font-size:
-    clamp(1.35rem, 3vw, 2rem);
+  color: #176B52;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  font-weight: 700;
 }
 
 .tarjeta-destacada {
@@ -336,8 +356,8 @@ select:focus-visible {
   background:
     linear-gradient(
       145deg,
-      #e6f4ed,
-      #f3fbf7
+      #E4F3EB,
+      #F6FBF8
     );
 }
 
@@ -369,7 +389,7 @@ select:focus-visible {
   border-radius: 14px;
   color: white;
   font-size: 1.02rem;
-  font-weight: 900;
+  font-weight: 650;
   transition:
     transform 0.15s ease,
     filter 0.15s ease;
@@ -385,11 +405,11 @@ select:focus-visible {
 }
 
 .accion-rapida.gasto {
-  background: #a84a4a;
+  background: #A8444D;
 }
 
 .accion-rapida.ingreso {
-  background: #247b5d;
+  background: #176B52;
 }
 
 /* =========================
@@ -438,14 +458,14 @@ select:focus-visible {
 }
 
 .grafico-circular-centro span {
-  color: #71847c;
+  color: #64796C;
   font-size: 0.88rem;
-  font-weight: 700;
+  font-weight: 550;
 }
 
 .grafico-circular-centro strong {
   margin-top: 5px;
-  color: #174c3c;
+  color: #176B52;
   font-size:
     clamp(1rem, 2.5vw, 1.4rem);
   overflow-wrap: anywhere;
@@ -464,7 +484,7 @@ select:focus-visible {
   min-width: 0;
   padding: 10px 12px;
   border-radius: 11px;
-  background: #f8fbf9;
+  background: #F7FAF8;
 }
 
 .leyenda-color {
@@ -486,13 +506,13 @@ select:focus-visible {
 
 .leyenda-item span {
   margin-top: 2px;
-  color: #74877f;
+  color: #667C70;
   font-size: 0.86rem;
 }
 
 .sin-datos-grafico {
   margin: 0;
-  color: #788a82;
+  color: #667C70;
   line-height: 1.6;
 }
 
@@ -525,8 +545,8 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  color: #42564e;
-  font-weight: 700;
+  color: #425E50;
+  font-weight: 550;
 }
 
 .formulario-grid input,
@@ -536,11 +556,11 @@ select:focus-visible {
   width: 100%;
   min-height: 48px;
   padding: 12px 14px;
-  border: 1px solid #cdded6;
+  border: 1px solid #C9DCD1;
   border-radius: 11px;
   outline: none;
-  background: #fbfdfc;
-  color: #20352d;
+  background: #FFFFFF;
+  color: #263B31;
 }
 
 .formulario-grid input:focus,
@@ -548,7 +568,7 @@ select:focus-visible {
 .presupuesto-categoria input:focus,
 .modal-ayuda input:focus,
 .modal-ayuda select:focus {
-  border-color: #28745b;
+  border-color: #287B60;
   box-shadow:
     0 0 0 3px
       rgba(40, 116, 91, 0.11);
@@ -561,7 +581,7 @@ select:focus-visible {
   padding: 6px;
   margin-bottom: 20px;
   border-radius: 14px;
-  background: #edf3f0;
+  background: #EAF5EF;
 }
 
 .selector-tipo button {
@@ -569,29 +589,29 @@ select:focus-visible {
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #53665e;
-  font-weight: 900;
+  color: #536A5D;
+  font-weight: 650;
 }
 
 .selector-tipo button.activo {
-  background: #174c3c;
+  background: #176B52;
   color: white;
 }
 
 .guardar {
   width: 100%;
-  min-height: 50px;
+  min-height: 52px;
   margin-top: 20px;
   padding: 13px 18px;
   border: 0;
   border-radius: 12px;
-  background: #174c3c;
+  background: #176B52;
   color: white;
-  font-weight: 900;
+  font-weight: 650;
 }
 
 .guardar:hover {
-  background: #20644e;
+  background: #11543F;
 }
 
 .guardar:active {
@@ -606,8 +626,8 @@ select:focus-visible {
   border: 1px solid #cbd8d2;
   border-radius: 12px;
   background: transparent;
-  color: #53665e;
-  font-weight: 800;
+  color: #536A5D;
+  font-weight: 600;
 }
 
 /* =========================
@@ -619,16 +639,16 @@ select:focus-visible {
   align-items: center;
   max-width: 450px;
   overflow: hidden;
-  border: 2px solid #cdded6;
+  border: 2px solid #C9DCD1;
   border-radius: 12px;
-  background: #fbfdfc;
+  background: #FFFFFF;
 }
 
 .campo-presupuesto span {
   padding-left: 14px;
-  color: #28745b;
+  color: #287B60;
   font-size: 1.1rem;
-  font-weight: 900;
+  font-weight: 650;
 }
 
 .campo-presupuesto input {
@@ -638,7 +658,7 @@ select:focus-visible {
   border: 0;
   outline: none;
   background: transparent;
-  color: #20352d;
+  color: #263B31;
 }
 
 /* =========================
@@ -669,9 +689,9 @@ select:focus-visible {
   align-items: center;
   gap: 18px;
   padding: 15px;
-  border: 1px solid #e1ebe6;
+  border: 1px solid #E0EAE4;
   border-radius: 13px;
-  background: #fbfdfc;
+  background: #FFFFFF;
   transition:
     background 0.15s ease,
     transform 0.15s ease;
@@ -694,7 +714,7 @@ select:focus-visible {
 }
 
 .movimiento-info span {
-  color: #788a82;
+  color: #667C70;
   font-size: 0.9rem;
 }
 
@@ -705,7 +725,7 @@ select:focus-visible {
 }
 
 .cantidad.gasto {
-  color: #a13f3f;
+  color: #A33E46;
 }
 
 .cantidad.ingreso {
@@ -724,7 +744,7 @@ select:focus-visible {
 }
 
 .editar {
-  background: #edf3f0;
+  background: #EAF5EF;
 }
 
 .eliminar {
@@ -744,7 +764,7 @@ select:focus-visible {
   border: 2px dashed #d4e3dc;
   border-radius: 14px;
   text-align: center;
-  color: #778a82;
+  color: #667C70;
   line-height: 1.55;
 }
 
@@ -777,8 +797,8 @@ select:focus-visible {
   background:
     linear-gradient(
       90deg,
-      #3ba77b,
-      #1f7055
+      #2A9771,
+      #176B52
     );
   transition:
     width 0.35s ease;
@@ -794,7 +814,7 @@ select:focus-visible {
   padding: 17px;
   border: 1px solid #e0e9e4;
   border-radius: 14px;
-  background: #fbfdfc;
+  background: #FFFFFF;
 }
 
 .categoria-cabecera {
@@ -816,7 +836,7 @@ select:focus-visible {
   margin-top: 12px;
   overflow: hidden;
   border-radius: 999px;
-  background: #e1ebe6;
+  background: #E0EAE4;
 }
 
 .barra-categoria-interior {
@@ -825,8 +845,8 @@ select:focus-visible {
   background:
     linear-gradient(
       90deg,
-      #3ba77b,
-      #1f7055
+      #2A9771,
+      #176B52
     );
   transition:
     width 0.35s ease;
@@ -835,7 +855,7 @@ select:focus-visible {
 .alerta-gasto {
   margin: 9px 0 0;
   font-size: 0.9rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .alerta-verde {
@@ -847,7 +867,7 @@ select:focus-visible {
 }
 
 .alerta-roja {
-  color: #a63f3f;
+  color: #A33E46;
 }
 
 .categorias-resumen {
@@ -870,7 +890,7 @@ select:focus-visible {
 }
 
 .categoria-texto span {
-  color: #687c74;
+  color: #61746A;
 }
 
 .punto-categoria {
@@ -900,8 +920,8 @@ select:focus-visible {
 }
 
 .mes-grafico-nombre {
-  color: #53665e;
-  font-weight: 900;
+  color: #536A5D;
+  font-weight: 650;
   text-transform: capitalize;
 }
 
@@ -920,14 +940,14 @@ select:focus-visible {
 }
 
 .barra-mes-fila > span {
-  color: #71847c;
+  color: #64796C;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: 550;
 }
 
 .barra-mes-fila > strong {
   overflow-wrap: anywhere;
-  color: #42564e;
+  color: #425E50;
   text-align: right;
   font-size: 0.86rem;
 }
@@ -950,7 +970,7 @@ select:focus-visible {
 }
 
 .barra-mes-ingresos {
-  background: #2f8b68;
+  background: #278261;
 }
 
 .barra-mes-gastos {
@@ -997,7 +1017,7 @@ select:focus-visible {
   padding: 28px;
   border-radius: 20px;
   background: white;
-  color: #20352d;
+  color: #263B31;
   box-shadow:
     0 28px 80px
       rgba(0, 0, 0, 0.35);
@@ -1009,7 +1029,7 @@ select:focus-visible {
 
 .modal-ayuda h2 {
   margin: 0 42px 18px 0;
-  color: #174c3c;
+  color: #176B52;
 }
 
 .cerrar-ayuda {
@@ -1022,9 +1042,9 @@ select:focus-visible {
   height: 44px;
   border: 0;
   border-radius: 50%;
-  background: #edf3f0;
-  color: #20352d;
-  font-weight: 900;
+  background: #EAF5EF;
+  color: #263B31;
+  font-weight: 650;
 }
 
 .nuevo-mes-resumen {
@@ -1039,7 +1059,7 @@ select:focus-visible {
 }
 
 .nuevo-mes-resumen strong {
-  color: #174c3c;
+  color: #176B52;
   font-size: 1.35rem;
 }
 
@@ -1078,7 +1098,7 @@ select:focus-visible {
   max-width: calc(100% - 40px);
   padding: 14px 16px;
   border-radius: 13px;
-  background: #20352d;
+  background: #263B31;
   color: white;
   box-shadow:
     0 12px 35px
@@ -1090,12 +1110,12 @@ select:focus-visible {
   border: 0;
   background: transparent;
   color: #bdebd9;
-  font-weight: 900;
+  font-weight: 650;
   text-decoration: underline;
 }
 
 .aviso-datos {
-  border-left: 5px solid #28745b;
+  border-left: 5px solid #287B60;
 }
 
 .boton-grande {
@@ -1149,7 +1169,7 @@ select:focus-visible {
 .tema-oscuro
   .navegacion-principal
   button.activo {
-  background: #28745b;
+  background: #287B60;
   color: white;
 }
 
@@ -1215,7 +1235,7 @@ select:focus-visible {
 .tema-oscuro
   .selector-tipo
   button.activo {
-  background: #28745b;
+  background: #287B60;
   color: white;
 }
 

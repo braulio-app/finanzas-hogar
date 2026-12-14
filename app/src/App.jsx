@@ -389,6 +389,8 @@ function App() {
     )
   )
 
+  const [mostrarEditorSaldo, setMostrarEditorSaldo] = useState(false)
+
   const mesesOrdenados =
     useMemo(
       () =>
@@ -1798,6 +1800,7 @@ function App() {
       setSaldoInicialBase(
         nuevoSaldo
       )
+      setMostrarEditorSaldo(false)
 
       alert(
         'Dinero inicial actualizado. Los meses posteriores fueron recalculados automáticamente.'
@@ -2424,118 +2427,147 @@ function App() {
         {seccion ===
           'inicio' && (
           <>
-            <section className="resumen resumen-cuatro">
-              <article className="tarjeta">
-                <span>
-                  🏁 Comenzaste con
-                </span>
+            <style>{`
+              /* Inicio 2.0: estilos aislados de las demás pantallas */
+              .inicio-v2 { display: grid; gap: 20px; margin-bottom: 22px; }
+              .inicio-v2 .bienvenida-v2 { display: flex; justify-content: space-between; gap: 16px; align-items: end; padding: 2px 2px 0; }
+              .inicio-v2 .bienvenida-v2 h2 { margin: 5px 0 0; font-size: clamp(1.25rem, 2.8vw, 1.65rem); font-weight: 650; letter-spacing: -.025em; color: #18372c; }
+              .inicio-v2 .bienvenida-v2 p { margin: 0; color: #67786e; font-size: .88rem; }
+              .inicio-v2 .saldo-v2 { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(200px,.6fr); gap: 22px; padding: clamp(25px,4vw,38px); border: 1px solid #c4dfd1; border-radius: 24px; background: linear-gradient(115deg,#e8f5ed 0%,#f8fcf9 76%); box-shadow: 0 9px 30px rgba(24,55,44,.055); }
+              .inicio-v2 .saldo-v2 .saldo-label { margin: 0 0 9px; color: #506d5e; font-size: .9rem; font-weight: 550; }
+              .inicio-v2 .saldo-v2 .saldo-importe { display: block; color: #176b52; font-size: clamp(2.2rem,5.5vw,3.6rem); font-weight: 690; line-height: 1.1; letter-spacing: -.05em; overflow-wrap: anywhere; }
+              .inicio-v2 .saldo-v2 .saldo-aclaracion { margin: 15px 0 0; color: #526b5f; font-size: .9rem; line-height: 1.55; }
+              .inicio-v2 .saldo-v2 .saldo-lateral { padding-left: 24px; border-left: 1px solid #c8dfd2; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+              .inicio-v2 .saldo-v2 .saldo-lateral div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+              .inicio-v2 .saldo-v2 .saldo-lateral span { color: #657a6d; font-size: .85rem; }
+              .inicio-v2 .saldo-v2 .saldo-lateral strong { color: #203a2c; font-weight: 650; font-size: 1.05rem; overflow-wrap: anywhere; }
+              .inicio-v2 .saldo-v2 .saldo-lateral .salida strong { color: #a34750; }
+              .inicio-v2 .acciones-v2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+              .inicio-v2 .acciones-v2 button { display: flex; justify-content: center; align-items: center; gap: 9px; min-height: 58px; padding: 13px 16px; border-radius: 14px; font-weight: 630; font-size: 1rem; transition: transform .15s ease, background .15s ease; }
+              .inicio-v2 .acciones-v2 button:hover { transform: translateY(-1px); }
+              .inicio-v2 .acciones-v2 .registrar-gasto-v2 { background: #176b52; border: 1px solid #176b52; color: white; }
+              .inicio-v2 .acciones-v2 .registrar-gasto-v2:hover { background: #11543f; }
+              .inicio-v2 .acciones-v2 .registrar-ingreso-v2 { background: white; border: 1px solid #bfd8c9; color: #176b52; }
+              .inicio-v2 .acciones-v2 .registrar-ingreso-v2:hover { background: #f1f8f3; }
+              .inicio-v2 .resumen-v2 { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+              .inicio-v2 .dato-v2 { display: grid; gap: 8px; min-width: 0; padding: 19px 21px; border: 1px solid #dfe8e2; border-radius: 16px; background: #fff; }
+              .inicio-v2 .dato-v2 .dato-titulo { color: #67786e; font-size: .86rem; }
+              .inicio-v2 .dato-v2 strong { color: #203a2c; font-size: clamp(1.04rem,2.3vw,1.36rem); font-weight: 650; overflow-wrap: anywhere; }
+              .inicio-v2 .dato-v2 .editar-inicial-v2 { justify-self: start; padding: 0; border: 0; background: transparent; color: #176b52; font-size: .85rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+              .inicio-v2 .aviso-v2 { padding: 15px 18px; border: 1px solid #e1e9e3; border-radius: 13px; background: #fff; color: #53675b; font-size: .93rem; line-height: 1.55; }
+              .inicio-v2 .aviso-v2 strong { color: inherit; font-weight: 650; }
+              .inicio-v2 .editar-saldo-v2 { display: grid; gap: 13px; padding: 20px; border: 1px solid #bfd8c9; border-radius: 16px; background: #fff; }
+              .inicio-v2 .editar-saldo-v2 h3 { margin: 0; font-size: 1.08rem; font-weight: 650; color: #18372c; }
+              .inicio-v2 .editar-saldo-v2 label { display: grid; gap: 7px; color: #42584b; font-size: .91rem; }
+              .inicio-v2 .editar-saldo-v2 input { max-width: 340px; min-height: 48px; border: 1px solid #c4d9ce; border-radius: 10px; padding: 10px 12px; background: #fff; color: #18372c; }
+              .inicio-v2 .editar-saldo-v2 .botones-saldo-v2 { display: flex; flex-wrap: wrap; gap: 10px; }
+              .inicio-v2 .editar-saldo-v2 .botones-saldo-v2 button { min-height: 44px; padding: 10px 16px; border-radius: 10px; font-weight: 600; }
+              .inicio-v2 .editar-saldo-v2 .confirmar-saldo-v2 { border: 1px solid #176b52; background: #176b52; color: #fff; }
+              .inicio-v2 .editar-saldo-v2 .cancelar-saldo-v2 { border: 1px solid #cfded4; background: #fff; color: #385547; }
+              .tema-oscuro .inicio-v2 .bienvenida-v2 h2 { color: #e7f4eb; }
+              .tema-oscuro .inicio-v2 .bienvenida-v2 p { color: #adbbb2; }
+              .tema-oscuro .inicio-v2 .saldo-v2 { border-color: #355647; background: linear-gradient(115deg,#1c352a,#19251f); }
+              .tema-oscuro .inicio-v2 .saldo-v2 .saldo-label, .tema-oscuro .inicio-v2 .saldo-v2 .saldo-aclaracion, .tema-oscuro .inicio-v2 .saldo-v2 .saldo-lateral span { color: #b1c7b9; }
+              .tema-oscuro .inicio-v2 .saldo-v2 .saldo-importe { color: #9ce0bd; }
+              .tema-oscuro .inicio-v2 .saldo-v2 .saldo-lateral { border-left-color: #42604d; }
+              .tema-oscuro .inicio-v2 .saldo-v2 .saldo-lateral strong { color: #e2f0e6; }
+              .tema-oscuro .inicio-v2 .saldo-v2 .saldo-lateral .salida strong { color: #ef9d9d; }
+              .tema-oscuro .inicio-v2 .acciones-v2 .registrar-ingreso-v2, .tema-oscuro .inicio-v2 .dato-v2, .tema-oscuro .inicio-v2 .aviso-v2, .tema-oscuro .inicio-v2 .editar-saldo-v2 { background: #18221c; border-color: #355044; }
+              .tema-oscuro .inicio-v2 .acciones-v2 .registrar-ingreso-v2, .tema-oscuro .inicio-v2 .dato-v2 strong { color: #d6eee0; }
+              .tema-oscuro .inicio-v2 .dato-v2 .dato-titulo, .tema-oscuro .inicio-v2 .aviso-v2, .tema-oscuro .inicio-v2 .editar-saldo-v2 label { color: #b1c7b9; }
+              .tema-oscuro .inicio-v2 .dato-v2 .editar-inicial-v2, .tema-oscuro .inicio-v2 .editar-saldo-v2 h3 { color: #a5e1be; }
+              .tema-oscuro .inicio-v2 .editar-saldo-v2 input { background: #101815; border-color: #3d5849; color: #e9f5ed; }
+              @media(max-width:700px) {
+                .inicio-v2 .saldo-v2 { grid-template-columns:1fr; gap:20px; padding:25px 22px; }
+                .inicio-v2 .saldo-v2 .saldo-lateral { padding-left:0; padding-top:18px; border-left:0; border-top:1px solid #c8dfd2; }
+                .tema-oscuro .inicio-v2 .saldo-v2 .saldo-lateral { border-top-color:#42604d; }
+                .inicio-v2 .resumen-v2 { grid-template-columns:1fr 1fr; }
+                .inicio-v2 .dato-v2:first-child { grid-column:1 / -1; }
+                .inicio-v2 .dato-v2 { padding:17px; }
+              }
+              @media(max-width:420px) {
+                .inicio-v2 .acciones-v2 { grid-template-columns:1fr; }
+                .inicio-v2 .saldo-v2 .saldo-importe { font-size:2.35rem; }
+              }
+              @media(prefers-reduced-motion:reduce) { .inicio-v2 .acciones-v2 button { transition:none; } }
+            `}</style>
 
-                <strong>
-                  {formatoDinero(
-                    datosActuales.saldoInicial
+            <div className="inicio-v2">
+              <div className="bienvenida-v2">
+                <div>
+                  <p>Tu panorama financiero</p>
+                  <h2>{nombreDelMes(mesSeleccionado)}</h2>
+                </div>
+              </div>
+
+              <section className="saldo-v2" aria-label="Saldo disponible del mes">
+                <div>
+                  <p className="saldo-label">Saldo disponible</p>
+                  <strong className="saldo-importe">{formatoDinero(datosActuales.saldoFinal)}</strong>
+                  <p className="saldo-aclaracion">Lo que tienes disponible después de tus ingresos y gastos registrados.</p>
+                </div>
+                <div className="saldo-lateral">
+                  <div><span>Ingresos del mes</span><strong>{formatoDinero(datosActuales.ingresos)}</strong></div>
+                  <div className="salida"><span>Gastos del mes</span><strong>{formatoDinero(datosActuales.gastos)}</strong></div>
+                </div>
+              </section>
+
+              <div className="acciones-v2" aria-label="Registrar movimientos">
+                <button className="registrar-gasto-v2" type="button" onClick={() => irARegistrar('gasto')}>
+                  <span aria-hidden="true">−</span> Registrar gasto
+                </button>
+                <button className="registrar-ingreso-v2" type="button" onClick={() => irARegistrar('ingreso')}>
+                  <span aria-hidden="true">+</span> Registrar ingreso
+                </button>
+              </div>
+
+              <div className="resumen-v2" aria-label="Detalle del mes">
+                <article className="dato-v2">
+                  <span className="dato-titulo">Comenzaste el mes con</span>
+                  <strong>{formatoDinero(datosActuales.saldoInicial)}</strong>
+                  {mesSeleccionado === mesesOrdenados[0] && (
+                    <button className="editar-inicial-v2" type="button" onClick={() => {
+                      setSaldoInicialEdicion(String(saldoInicialBase))
+                      setMostrarEditorSaldo(true)
+                    }}>Editar monto inicial</button>
                   )}
-                </strong>
-              </article>
+                </article>
+                <article className="dato-v2">
+                  <span className="dato-titulo">Total ingresado</span>
+                  <strong>{formatoDinero(datosActuales.ingresos)}</strong>
+                </article>
+                <article className="dato-v2">
+                  <span className="dato-titulo">Total gastado</span>
+                  <strong>{formatoDinero(datosActuales.gastos)}</strong>
+                </article>
+              </div>
 
-              <article className="tarjeta">
-                <span>
-                  ➕ Entró este mes
-                </span>
-
-                <strong>
-                  {formatoDinero(
-                    datosActuales.ingresos
-                  )}
-                </strong>
-              </article>
-
-              <article className="tarjeta">
-                <span>
-                  ➖ Gastaste este mes
-                </span>
-
-                <strong>
-                  {formatoDinero(
-                    datosActuales.gastos
-                  )}
-                </strong>
-              </article>
-
-              <article className="tarjeta tarjeta-destacada">
-                <span>
-                  💵 Te queda
-                </span>
-
-                <strong>
-                  {formatoDinero(
-                    datosActuales.saldoFinal
-                  )}
-                </strong>
-              </article>
-            </section>
-
-            <section className="panel mensaje-principal">
-              {datosActuales.diferencia >
-                0 && (
-                <p>
-                  ✅ Este mes entró{' '}
-                  <strong>
-                    {formatoDinero(
-                      datosActuales.diferencia
-                    )}
-                  </strong>{' '}
-                  más de lo que gastaste.
-                </p>
+              {mostrarEditorSaldo && mesSeleccionado === mesesOrdenados[0] && (
+                <section className="editar-saldo-v2" aria-label="Editar dinero inicial">
+                  <h3>Modificar el dinero inicial</h3>
+                  <p>Este es el dinero con el que comenzaste tu primer mes. Si lo cambias, se recalcularán los saldos de los meses siguientes.</p>
+                  <label>Nuevo monto en pesos chilenos
+                    <input type="number" min="0" step="1" value={saldoInicialEdicion} onChange={(e) => setSaldoInicialEdicion(e.target.value)} />
+                  </label>
+                  <div className="botones-saldo-v2">
+                    <button className="confirmar-saldo-v2" type="button" onClick={() => {
+                      guardarSaldoInicial()
+                      /* El cuadro de confirmación de la app protege este cambio. */
+                    }}>Guardar cambio</button>
+                    <button className="cancelar-saldo-v2" type="button" onClick={() => {
+                      setMostrarEditorSaldo(false)
+                      setSaldoInicialEdicion(String(saldoInicialBase))
+                    }}>Cancelar</button>
+                  </div>
+                </section>
               )}
 
-              {datosActuales.diferencia <
-                0 && (
-                <p>
-                  ℹ️ Este mes gastaste{' '}
-                  <strong>
-                    {formatoDinero(
-                      Math.abs(
-                        datosActuales.diferencia
-                      )
-                    )}
-                  </strong>{' '}
-                  más de lo que entró.
-                </p>
-              )}
-
-              {datosActuales.diferencia ===
-                0 && (
-                <p>
-                  ℹ️ Este mes lo que entró y lo que gastaste está equilibrado.
-                </p>
-              )}
-            </section>
-
-            <section className="acciones-rapidas">
-              <button
-                type="button"
-                className="accion-rapida gasto"
-                onClick={() =>
-                  irARegistrar(
-                    'gasto'
-                  )
-                }
-              >
-                − Registrar gasto
-              </button>
-
-              <button
-                type="button"
-                className="accion-rapida ingreso"
-                onClick={() =>
-                  irARegistrar(
-                    'ingreso'
-                  )
-                }
-              >
-                + Registrar ingreso
-              </button>
-            </section>
+              <div className="aviso-v2" role="status">
+                {datosActuales.diferencia > 0 && <>Este mes ingresaste <strong>{formatoDinero(datosActuales.diferencia)}</strong> más de lo que gastaste.</>}
+                {datosActuales.diferencia < 0 && <>Este mes gastaste <strong>{formatoDinero(Math.abs(datosActuales.diferencia))}</strong> más de lo que ingresaste.</>}
+                {datosActuales.diferencia === 0 && <>Por ahora, los ingresos y gastos de este mes están equilibrados.</>}
+              </div>
+            </div>
 
             <section className="panel">
               <h2>
