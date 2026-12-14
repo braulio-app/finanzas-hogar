@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
+import EscanearBoleta from './EscanearBoleta'
 
 const categoriasGasto = [
   'Alimentación',
@@ -23,6 +24,17 @@ const categoriasIngreso = [
   'Reembolso',
   'Otros',
 ]
+
+const METODOS_PAGO = ['Efectivo', 'Débito', 'Crédito', 'Transferencia', 'Otro']
+
+function descripcionPago(movimiento) {
+  if (movimiento.tipo !== 'gasto') return ''
+  const metodo = METODOS_PAGO.includes(movimiento.metodoPago)
+    ? movimiento.metodoPago : 'Sin especificar'
+  const etiqueta = typeof movimiento.etiquetaPago === 'string'
+    ? movimiento.etiquetaPago.trim() : ''
+  return `${metodo}${etiqueta ? ` · ${etiqueta}` : ''}`
+}
 
 const coloresGrafico = [
   '#28745b',
@@ -562,6 +574,9 @@ function App() {
   ] = useState(
     'Alimentación'
   )
+
+  const [metodoPago, setMetodoPago] = useState('Débito')
+  const [etiquetaPago, setEtiquetaPago] = useState('')
 
   const [
     fecha,
@@ -1457,6 +1472,8 @@ function App() {
     setMonto('')
     setEditandoId(null)
     setTipo('gasto')
+    setMetodoPago('Débito')
+    setEtiquetaPago('')
 
     setCategoria(
       'Alimentación'
@@ -1469,6 +1486,51 @@ function App() {
         )
       )
     }
+  }
+
+  const confirmarGastoEscaneado = (datos) => {
+    const nombreLimpio = String(datos.nombre || '').trim()
+    const montoLimpio = Number(datos.monto)
+    const fechaLimpia = String(datos.fecha || '')
+
+    if (!nombreLimpio || !Number.isFinite(montoLimpio) || montoLimpio <= 0 ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(fechaLimpia) ||
+        !fechaLimpia.startsWith(mesSeleccionado) ||
+        !categoriasGasto.includes(datos.categoria)) {
+      window.alert('Revisa los datos de la boleta. La compra debe pertenecer al mes seleccionado.')
+      return
+    }
+
+    const posibleDuplicado = movimientos.some((item) =>
+      item.tipo === 'gasto' &&
+      String(item.fecha) === fechaLimpia &&
+      Number(item.monto) === montoLimpio &&
+      String(item.nombre).trim().toLocaleLowerCase('es-CL') === nombreLimpio.toLocaleLowerCase('es-CL')
+    )
+
+    if (posibleDuplicado && !window.confirm(
+      'Ya existe un gasto con el mismo comercio, fecha y monto. ¿Quieres registrarlo de todas formas?'
+    )) return
+
+    if (String(datos.etiquetaPago || '').replace(/\D/g, '').length >= 12) {
+      window.alert('No escribas números de tarjeta. Usa solo un nombre descriptivo.')
+      return
+    }
+
+    const nuevoMovimiento = {
+      id: Date.now() + Math.random(),
+      tipo: 'gasto',
+      nombre: nombreLimpio,
+      monto: montoLimpio,
+      categoria: datos.categoria,
+      metodoPago: METODOS_PAGO.includes(datos.metodoPago) ? datos.metodoPago : 'Otro',
+      etiquetaPago: typeof datos.etiquetaPago === 'string' ? datos.etiquetaPago.trim().slice(0, 40) : '',
+      fecha: fechaLimpia,
+    }
+
+    setMovimientos((actuales) => [nuevoMovimiento, ...actuales])
+    setSeccion('movimientos')
+    window.alert('Gasto registrado correctamente.')
   }
 
   const irARegistrar = (
@@ -1488,6 +1550,8 @@ function App() {
 
     setNombre('')
     setMonto('')
+    setMetodoPago('Débito')
+    setEtiquetaPago('')
 
     setFecha(
       fechaParaMes(
@@ -1535,6 +1599,16 @@ function App() {
       return
     }
 
+    if (tipo === 'gasto' && etiquetaPago.replace(/\D/g, '').length >= 12) {
+      alert('No incluyas números de tarjeta en el nombre. Usa algo como Débito personal.')
+      return
+    }
+
+    if (tipo === 'gasto' && !METODOS_PAGO.includes(metodoPago)) {
+      alert('Selecciona un método de pago válido.')
+      return
+    }
+
     if (
       editandoId !== null
     ) {
@@ -1558,6 +1632,8 @@ function App() {
 
                     categoria,
                     fecha,
+                    metodoPago: tipo === 'gasto' ? metodoPago : undefined,
+                    etiquetaPago: tipo === 'gasto' ? etiquetaPago.trim().slice(0, 40) : undefined,
                   }
                 : movimiento
           )
@@ -1580,6 +1656,8 @@ function App() {
 
         categoria,
         fecha,
+        metodoPago: tipo === 'gasto' ? metodoPago : undefined,
+        etiquetaPago: tipo === 'gasto' ? etiquetaPago.trim().slice(0, 40) : undefined,
       }
 
     setMovimientos(
@@ -1616,6 +1694,8 @@ function App() {
     setCategoria(
       movimiento.categoria
     )
+    setMetodoPago(METODOS_PAGO.includes(movimiento.metodoPago) ? movimiento.metodoPago : 'Otro')
+    setEtiquetaPago(typeof movimiento.etiquetaPago === 'string' ? movimiento.etiquetaPago : '')
 
     setFecha(
       movimiento.fecha
@@ -2061,6 +2141,8 @@ function App() {
           'Nombre',
           'Categoría',
           'Monto',
+          'Medio de pago',
+          'Nombre de tarjeta o cuenta',
         ],
 
         ...[
@@ -2094,6 +2176,8 @@ function App() {
               Number(
                 movimiento.monto
               ) || 0,
+              movimiento.tipo === 'gasto' ? (movimiento.metodoPago || 'Sin especificar') : '',
+              movimiento.tipo === 'gasto' ? (movimiento.etiquetaPago || '') : '',
             ]
           ),
       ]
@@ -2521,6 +2605,15 @@ function App() {
                 </button>
               </div>
 
+              <button
+                type="button"
+                className="boton-secundario"
+                style={{ width: '100%', minHeight: 54, marginBottom: 18, borderRadius: 13 }}
+                onClick={() => setSeccion('escanear')}
+              >
+                📷 Escanear boleta con cámara o subir imagen
+              </button>
+
               <div className="resumen-v2" aria-label="Detalle del mes">
                 <article className="dato-v2">
                   <span className="dato-titulo">Comenzaste el mes con</span>
@@ -2774,6 +2867,7 @@ function App() {
                               {formatoFecha(
                                 movimiento.fecha
                               )}
+                              {movimiento.tipo === 'gasto' && (<> · {descripcionPago(movimiento)}</>)}
                             </span>
                           </div>
 
@@ -2801,6 +2895,15 @@ function App() {
               )}
             </section>
           </>
+        )}
+
+        {seccion === 'escanear' && (
+          <EscanearBoleta
+            key={mesSeleccionado}
+            mesSeleccionado={mesSeleccionado}
+            onConfirmar={confirmarGastoEscaneado}
+            onCerrar={() => setSeccion('inicio')}
+          />
         )}
 
         {seccion ===
@@ -2948,6 +3051,27 @@ function App() {
                     </select>
                   </label>
 
+                  {tipo === 'gasto' && (
+                    <>
+                      <label>
+                        ¿Cómo pagaste?
+                        <select value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)}>
+                          {METODOS_PAGO.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+                        </select>
+                      </label>
+                      <label>
+                        Nombre para reconocer tu tarjeta o cuenta (opcional)
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={etiquetaPago}
+                          onChange={(e) => setEtiquetaPago(e.target.value)}
+                          placeholder="Ej.: Débito personal"
+                          autoComplete="off"
+                        />
+                      </label>
+                    </>
+                  )}
                   <label>
                     Fecha
 
@@ -2971,6 +3095,12 @@ function App() {
                     />
                   </label>
                 </div>
+                {tipo === 'gasto' && (
+                  <p className="ayuda-campo" style={{ marginTop: 12 }}>
+                    Solo usa un nombre que reconozcas. Nunca escribas número de tarjeta, CVV, PIN ni contraseña.
+                    {metodoPago === 'Crédito' && ' Esta compra se cuenta como gasto ahora; cuando pagues la tarjeta, no vuelvas a registrarla como gasto.'}
+                  </p>
+                )}
 
                 <button
                   className="guardar"
@@ -3040,6 +3170,7 @@ function App() {
                             {formatoFecha(
                               movimiento.fecha
                             )}
+                              {movimiento.tipo === 'gasto' && (<> · {descripcionPago(movimiento)}</>)}
                           </span>
                         </div>
 

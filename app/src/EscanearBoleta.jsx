@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createWorker } from 'tesseract.js'
 
+const METODOS_PAGO = ['Efectivo', 'Débito', 'Crédito', 'Transferencia', 'Otro']
+
 const CATEGORIAS = [
   'Alimentación', 'Arriendo', 'Gastos comunes', 'Agua', 'Luz', 'Gas',
   'Transporte', 'Salud', 'Educación', 'Compras', 'Ahorro', 'Otros'
@@ -280,6 +282,8 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
   const [total, setTotal] = useState('')
   const [certezaTotal, setCertezaTotal] = useState('sin identificar')
   const [categoria, setCategoria] = useState('Alimentación')
+  const [metodoPago, setMetodoPago] = useState('Débito')
+  const [etiquetaPago, setEtiquetaPago] = useState('')
   const [leyendo, setLeyendo] = useState(false)
   const [textoDetectado, setTextoDetectado] = useState('')
   const [porcentaje, setPorcentaje] = useState(0)
@@ -480,9 +484,13 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
       return
     }
 
+    if (etiquetaPago.replace(/\D/g, '').length >= 12) {
+      setMensaje('No escribas números de tarjeta. Usa solo un nombre como Débito personal.')
+      return
+    }
     onConfirmar({
       tipo: 'gasto', nombre: comercio.trim(), fecha,
-      monto, categoria
+      monto, categoria, metodoPago, etiquetaPago: etiquetaPago.trim().slice(0, 40)
     })
   }
 
@@ -582,6 +590,22 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
               <select style={estilos.campo} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
                 {CATEGORIAS.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
               </select>
+            </label>
+            <label style={estilos.etiqueta}>
+              ¿Cómo pagaste?
+              <select style={estilos.campo} value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)}>
+                {METODOS_PAGO.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+              </select>
+            </label>
+            <label style={estilos.etiqueta}>
+              Nombre para reconocer tu tarjeta o cuenta (opcional)
+              <input style={estilos.campo} type="text" maxLength={40} autoComplete="off"
+                value={etiquetaPago} onChange={(e) => setEtiquetaPago(e.target.value)}
+                placeholder="Ej.: Débito personal" />
+              <span style={{ fontSize: 13, opacity: 0.8 }}>
+                No escribas números de tarjeta, CVV, PIN ni contraseñas.
+                {metodoPago === 'Crédito' && ' Al pagar la tarjeta más adelante, evita registrar otra vez esta compra como gasto.'}
+              </span>
             </label>
             <button type="submit" className="guardar" disabled={leyendo}>Aceptar y registrar gasto</button>
             <button type="button" className="cancelar" onClick={volver}>Descartar imagen y volver</button>
