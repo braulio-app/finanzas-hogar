@@ -30,78 +30,179 @@ function extraerMontos(linea) {
   return encontrados
 }
 
-function extraerDatosBoleta(texto) {
-  const lineas = texto.split(/\r?\n/).map(linea => linea.trim()).filter(Boolean)
-  const unidas = lineas.join(' ')
-  let comercio = ''
+// Identificación conservadora del comercio: no inventar nombres a partir de texto dudoso.
+// Las marcas se devuelven limpias, sin número de caja, sucursal ni datos tributarios.
+const MARCAS = [
+  ['Líder', /\b(?:LIDER|L1DER|HIPER\s*LIDER|EXPRESS\s*(?:DE\s*)?LIDER)\b/],
+  ['Santa Isabel', /\bSANTA\s*ISABEL\b/],
+  ['Jumbo', /\bJUMBO\b/],
+  ['Unimarc', /\bUNI\s*MARC\b/],
+  ['Tottus', /\bTOTTUS\b/],
+  ['Acuenta', /\bA\s*CUENTA\b/],
+  ['Mayorista 10', /\bMAYORISTA\s*10\b/],
+  ['Alvi', /\bALVI\b/],
+  ['Central Mayorista', /\bCENTRAL\s*MAYORISTA\b/],
+  ['OK Market', /\bOK\s*MARKET\b/],
+  ['Oxxo', /\bOXXO\b/],
+  ['Cruz Verde', /\bCRUZ\s*VERDE\b/],
+  ['Salcobrand', /\bSALCO\s*BRAND\b/],
+  ['Farmacias Ahumada', /\bFARMACIAS?\s*AHUMADA\b/],
+  ['Dr. Simi', /\b(?:DR\.?\s*SIMI|FARMACIAS?\s*SIMILARES)\b/],
+  ['Copec', /\bCOPEC\b/],
+  ['Shell', /\bSHELL\b/],
+  ['Aramco', /\bARAMCO\b/],
+  ['Petrobras', /\bPETROBRAS\b/],
+  ['Pronto', /\bPRONTO\b/],
+  ['Falabella', /\bFALABELLA\b/],
+  ['Ripley', /\bRIPLEY\b/],
+  ['Paris', /\bPARIS\b/],
+  ['Hites', /\bHITES\b/],
+  ['La Polar', /\bLA\s*POLAR\b/],
+  ['Sodimac', /\bSODIMAC\b/],
+  ['Easy', /\bEASY\b/],
+  ['Construmart', /\bCONSTRUMART\b/],
+  ['Mercado Libre', /\bMERCADO\s*LIBRE\b/],
+  ['McDonald’s', /\bMC\s*DONALD'?S?\b/],
+  ['Burger King', /\bBURGER\s*KING\b/],
+  ['Doggis', /\bDOGGIS\b/],
+  ['Juan Maestro', /\bJUAN\s*MAESTRO\b/],
+  ['Starbucks', /\bSTARBUCKS\b/],
+  ['Dunkin', /\bDUNKIN\b/],
+]
 
-  // Preferir nombre comercial conocido; en caso contrario, buscar un encabezado legible.
-  const negocios = [
-    /SANTA\s*ISABEL/, /SUPERMERCADO\s+\S+/, /LIDER|L[IÍ]DER/, /JUMBO/, /UNIMARC/, /TOTTUS/,
-    /FARMACIAS?\s+\S+/, /CRUZ\s+VERDE/, /SALCOBRAND/, /COPEC/, /SHELL/, /PRONTO/,
-    /FALABELLA/, /RIPLEY/, /PARIS/, /MERCADO\s*LIBRE/, /OK\s*MARKET/
-  ]
-  for (const linea of lineas.slice(0, 18)) {
-    if (negocios.some(p => p.test(normalizarTexto(linea)))) {
-      comercio = linea.slice(0, 65)
-      break
+// Encabezados que NO son nombres de comercio. Excluye datos de pagos y documentos.
+const LINEA_ADMINISTRATIVA = /(?:R\.?U\.?T\.?|\bRUT\b|BOLETA|FACTURA|FOLIO|DOCUMENTO|GIRO|DIREC|DOMICILIO|TELEFONO|\bFONO\b|\bTEL\b|SUCURSAL|\bLOCAL\b|CAJER[OA]|FECHA|HORA|WWW\.|HTTPS?|IVA|GRACIAS|CLIENTE|ORIGINAL|ELECTRONIC[AO]|TOTAL|NUMERO|\bNRO\b|VENTA|PAGO|TICKET|COMPRA|DESCUENTO|TARJETA|TRANSACCION|AUTORIZACION|OPERACION|\bCAJA\b|\bPOS\b|MEDIO\s*DE\s*PAGO|\bSII\b|\bNETO\b|\bEXENTO\b|\bRECAUD|\bEXIJA|\bVUELTO|\bSUBTOTAL|\bMONTO|\bEMISOR|\bRECEPTOR|\bTIMBRE|\bRESOLUCION|\bRES\.?\s*EXENTA|\bCODIGO|\bBOL\.?|\bN\s*[°º#]|\bCLP\b)/
+const FORMA_SOCIETARIA = /\b(?:SPA|S\.?A\.?|LTDA|EIRL|SOCIEDAD|COMERCIALIZADORA|INVERSIONES|DISTRIBUIDORA|SERVICIOS|EMPRESA|EMPRESAS)\b/
+
+function limpiarLineaComercio(linea) {
+  return linea
+    .replace(/[|_*~^<>]/g, ' ')
+    .replace(/^[-.:;#\s]+|[-.:;#\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function identificarComercio(lineas) {
+  const encabezado = lineas.slice(0, Math.min(22, Math.max(10, Math.ceil(lineas.length * 0.5))))
+  // La marca comercial puede aparecer junto a «BOLETA», «SUCURSAL» o «CAJA».
+  // En la versión anterior se descartaban esas líneas antes de buscar la marca.
+  for (const lineaOriginal of encabezado) {
+    const linea = normalizarTexto(lineaOriginal)
+    if (/\b(?:PROMOCION|OFERTA|BENEFICIO|PRODUCTO|DESCUENTO|PUNTOS)\b/.test(linea)) continue
+    for (const [nombre, expresion] of MARCAS) {
+      if (expresion.test(linea)) return { nombre, certeza: 'alta' }
     }
   }
-  if (!comercio) {
-    for (const linea of lineas.slice(0, 9)) {
-      const t = normalizarTexto(linea)
-      const letras = (t.match(/[A-Z]/g) || []).length
-      if (letras >= 5 && linea.length >= 5 && linea.length <= 65 && !/^\d/.test(t) &&
-          !/(RUT|BOLETA|FACTURA|FOLIO|DOCUMENTO|GIRO|DIRECCION|TELEFONO|SUCURSAL|CAJERO|FECHA|WWW\.|IVA|GRACIAS|CLIENTE|ORIGINAL|ELECTRONICA|TOTAL|NUMERO|VENTA|PAGO|TICKET|COMPRA)/.test(t)) {
-        comercio = linea
-        break
+
+  // Si no hay marca conocida, considerar líneas cortas del encabezado.
+  // Se excluyen datos tributarios, teléfonos, montos, calles y fecha.
+  const candidatos = []
+  for (let indice = 0; indice < Math.min(12, lineas.length); indice++) {
+    const original = limpiarLineaComercio(lineas[indice])
+    const linea = normalizarTexto(original)
+    const letras = (linea.match(/[A-ZÑ]/g) || []).length
+    const digitos = (linea.match(/\d/g) || []).length
+    if (original.length < 4 || original.length > 58 || letras < 4 || digitos > 3) continue
+    if (LINEA_ADMINISTRATIVA.test(linea) || FORMA_SOCIETARIA.test(linea)) continue
+    if (/^(?:\d|\$|[+*/=])/.test(linea) || /\d{2}[\/.\-]\d{2}/.test(linea)) continue
+    if (/\b(?:CALLE|AVENIDA|AVDA|PASAJE|COMUNA|REGION|CHILE|CONTACTO|EMAIL|CORREO|UNIDAD|PRECIO|CANTIDAD|COD\.?|DESCRIPCION)\b/.test(linea)) continue
+    const palabras = linea.split(/\s+/).filter(Boolean)
+    if (palabras.length > 6) continue
+    const puntaje = (indice === 0 ? 4 : indice < 4 ? 3 : 1) +
+      (palabras.length <= 4 ? 2 : 0) + (digitos === 0 ? 2 : 0)
+    candidatos.push({ nombre: original, puntaje })
+  }
+  candidatos.sort((a, b) => b.puntaje - a.puntaje)
+  if (candidatos[0]?.puntaje >= 6) return { nombre: candidatos[0].nombre, certeza: 'baja' }
+  return { nombre: '', certeza: 'sin identificar' }
+}
+
+function identificarFecha(lineas, mesSeleccionado) {
+  const candidatos = []
+  const patrones = [
+    /(?:^|[^\d])(\d{1,2})\s*[\/\.\-]\s*(\d{1,2})\s*[\/\.\-]\s*(20\d{2}|\d{2})(?!\d)/g,
+    /(?:^|[^\d])(20\d{2})\s*[\/\.\-]\s*(\d{1,2})\s*[\/\.\-]\s*(\d{1,2})(?!\d)/g,
+  ]
+  const hoy = new Date()
+  for (let i = 0; i < lineas.length; i++) {
+    const texto = normalizarTexto(lineas[i])
+    for (const patron of patrones) {
+      for (const match of texto.matchAll(patron)) {
+        const primeroAnio = match[1].length === 4
+        let anio = Number(primeroAnio ? match[1] : match[3])
+        if (anio < 100) anio += 2000
+        const mes = Number(match[2]); const dia = Number(primeroAnio ? match[3] : match[1])
+        const fecha = new Date(anio, mes - 1, dia)
+        if (fecha.getFullYear() !== anio || fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) continue
+        if (anio < 2010 || fecha.getTime() > hoy.getTime() + 48 * 60 * 60 * 1000) continue
+        const valor = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+        let puntos = /\b(?:FECHA|EMISION|EMITIDA|COMPRA)\b/.test(texto) ? 6 : 1
+        if (mesSeleccionado && valor.startsWith(mesSeleccionado)) puntos += 3
+        if (i < 12) puntos += 1
+        candidatos.push({ valor, puntos })
       }
     }
   }
+  candidatos.sort((a, b) => b.puntos - a.puntos)
+  return candidatos[0]?.valor || ''
+}
 
-  let fecha = ''
-  for (const patron of [
-    /(?:^|\D)(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d{2}|\d{2})(?!\d)/,
-    /(?:^|\D)(20\d{2})[\/.\-](\d{1,2})[\/.\-](\d{1,2})(?!\d)/
-  ]) {
-    const m = unidas.match(patron)
-    if (!m) continue
-    const anioPrimero = m[1].length === 4
-    const anio0 = Number(anioPrimero ? m[1] : m[3])
-    const anio = anio0 < 100 ? 2000 + anio0 : anio0
-    const mes = Number(m[2])
-    const dia = Number(anioPrimero ? m[3] : m[1])
-    const d = new Date(anio, mes - 1, dia)
-    if (d.getFullYear() === anio && d.getMonth() === mes - 1 && d.getDate() === dia) {
-      fecha = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
-      break
-    }
-  }
+function extraerDatosBoleta(texto, mesSeleccionado) {
+  const lineas = texto.split(/\r?\n/).map(linea => linea.trim()).filter(Boolean)
+  const unidas = lineas.join(' ')
+  const comercioDetectado = identificarComercio(lineas)
+  const comercio = comercioDetectado.nombre
+  const certezaComercio = comercioDetectado.certeza
+  const fecha = identificarFecha(lineas, mesSeleccionado)
 
-  // Buscar total explícito. Si el monto viene en la línea siguiente, leerla también.
-  // Evitar sumar productos o confundir SUBTOTAL, vuelto, IVA y efectivo recibido.
+  // Elegir únicamente importes asociados a una etiqueta de pago clara.
+  // No usar el mayor número de la boleta: puede ser efectivo recibido, RUT u otros datos.
   const candidatos = []
+  const RECHAZAR = /SUB\s*TOTAL|TOTAL\s*(?:PRODUCTOS|ARTICULOS|ITEMS|UNIDADES|DESCUENTOS|AHORRO|PUNTOS|EXENTO|AFECTO|NETO|IVA|IMPUESTOS)|\bIVA\b|\bI\.?V\.?A\.?\b|VUELTO|CAMBIO|DESCUENTO|AHORRO|PROPINA|EFECTIVO\s*(?:RECIBIDO|ENTREGADO)|DINERO\s*RECIBIDO|\bNETO\b|\bEXENTO\b|PUNTOS|RECARGO|DONACION|RETENCION|CANTIDAD|TRANSFERENCIA\s*NUMERO/
+  const ETIQUETAS = [
+    { patron: /TOTAL\s*(?:A\s*PAGAR|PAGADO|DE\s*LA\s*COMPRA|COMPRA|VENTA|BOLETA|GENERAL|FINAL)/, puntos: 12 },
+    { patron: /(?:MONTO|IMPORTE|VALOR)\s*(?:TOTAL|A\s*PAGAR|PAGADO)/, puntos: 11 },
+    { patron: /(?:A\s*PAGAR|TOTAL\s*PAGO|PAGO\s*TOTAL)/, puntos: 10 },
+    { patron: /\bTOTAL\b/, puntos: 7 },
+  ]
+
   for (let i = 0; i < lineas.length; i++) {
     const linea = normalizarTexto(lineas[i])
-    if (/SUB\s*TOTAL|VUELTO|CAMBIO|IVA|DESCUENTO|AHORRO|PROPINA|EFECTIVO\s+RECIBIDO|ENTREGADO|EXENTO|NETO|PUNTOS/.test(linea)) continue
-    const fuerte = /(?:TOTAL\s*(?:A\s*PAGAR|PAGADO|DE\s*COMPRA|VENTA|GENERAL)?|MONTO\s*(?:TOTAL|A\s*PAGAR|PAGADO)|IMPORTE\s*TOTAL|VALOR\s*A\s*PAGAR|PAGAR\s*\$?)/.test(linea)
-    if (!fuerte) continue
-    const etiqueta = /(?:TOTAL|MONTO|IMPORTE|PAGAR)/.exec(linea)
-    const resto = etiqueta ? lineas[i].slice(etiqueta.index + etiqueta[0].length) : lineas[i]
-    let montos = extraerMontos(resto)
-    let adyacente = false
-    if (!montos.length && lineas[i + 1] && !/[A-Za-zÁÉÍÓÚÑáéíóúñ]{4}/.test(lineas[i + 1])) {
-      montos = extraerMontos(lineas[i + 1])
-      adyacente = true
+    if (RECHAZAR.test(linea)) continue
+    const etiqueta = ETIQUETAS.find(item => item.patron.test(linea))
+    if (!etiqueta) continue
+    const coincidencia = etiqueta.patron.exec(linea)
+    const resto = lineas[i].slice(coincidencia.index + coincidencia[0].length)
+    // Exigir valor monetario plausible; evitar número de caja, cuotas, RUT, fechas, etc.
+    const obtenerMontos = cadena => extraerMontos(cadena)
+      .filter(valor => valor >= 100 && valor <= 100000000)
+    let montos = obtenerMontos(resto)
+    let desdeSiguiente = false
+    if (montos.length === 0 && lineas[i + 1]) {
+      const siguiente = normalizarTexto(lineas[i + 1])
+      // Solo la línea inmediatamente siguiente si parece un valor aislado.
+      // Así evitamos capturar el precio de un producto o un monto de otra etiqueta.
+      if (/^\s*(?:CLP\s*)?\$?\s*\d[\d., ]*\s*$/.test(siguiente)) {
+        montos = obtenerMontos(lineas[i + 1])
+        desdeSiguiente = true
+      }
     }
-    if (montos.length) {
-      // Favorecer el cierre de la boleta, pero preferir etiquetas más específicas.
-      const especifico = /TOTAL\s*(?:A\s*PAGAR|PAGADO)|MONTO\s*(?:TOTAL|A\s*PAGAR)|IMPORTE\s*TOTAL|VALOR\s*A\s*PAGAR/.test(linea)
-      candidatos.push({ valor: montos.at(-1), puntuacion: (especifico ? 10 : 5) + (i / Math.max(1, lineas.length)) + (adyacente ? 0.2 : 0) })
-    }
+    // Una línea con varios importes sin etiqueta específica es ambigua.
+    if (montos.length !== 1) continue
+    candidatos.push({
+      valor: montos[0],
+      puntuacion: etiqueta.puntos + (i / Math.max(1, lineas.length)) + (desdeSiguiente ? 0.1 : 0),
+      origen: linea,
+      etiquetaFuerte: etiqueta.puntos >= 10,
+    })
   }
   candidatos.sort((a, b) => b.puntuacion - a.puntuacion)
-  const total = candidatos[0]?.valor ?? null
+  const principal = candidatos[0]
+  const segundo = candidatos.find(c => c.valor !== principal?.valor)
+  // Evitar rellenar el monto si dos líneas convincentes dan resultados distintos.
+  const conflicto = Boolean(principal && segundo && segundo.puntuacion >= principal.puntuacion - 1)
+  const total = conflicto ? null : principal?.valor ?? null
+  const certezaTotal = conflicto ? 'conflicto' : !principal ? 'sin identificar' : principal.etiquetaFuerte ? 'alta' : 'media'
 
   const contenido = normalizarTexto(unidas)
   let categoria = 'Otros'
@@ -113,7 +214,7 @@ function extraerDatosBoleta(texto) {
   else if (/AGUA POTABLE|AGUAS ANDINAS/.test(contenido)) categoria = 'Agua'
   else if (/GASCO|METROGAS|ABASTIBLE|LIPIGAS/.test(contenido)) categoria = 'Gas'
   else if (/TIENDA|RETAIL|FALABELLA|RIPLEY|PARIS|MERCADO LIBRE/.test(contenido)) categoria = 'Compras'
-  return { comercio, fecha, total, categoria }
+  return { comercio, certezaComercio, fecha, total, certezaTotal, categoria }
 }
 
 // Aumentar legibilidad del texto tenue/arrugado antes de realizar OCR.
@@ -174,8 +275,10 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
   const [imagen, setImagen] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [comercio, setComercio] = useState('')
+  const [certezaComercio, setCertezaComercio] = useState('sin identificar')
   const [fecha, setFecha] = useState('')
   const [total, setTotal] = useState('')
+  const [certezaTotal, setCertezaTotal] = useState('sin identificar')
   const [categoria, setCategoria] = useState('Alimentación')
   const [leyendo, setLeyendo] = useState(false)
   const [textoDetectado, setTextoDetectado] = useState('')
@@ -212,8 +315,10 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
     setPorcentaje(0)
     setTextoDetectado('')
     setComercio('')
+    setCertezaComercio('sin identificar')
     setFecha('')
     setTotal('')
+    setCertezaTotal('sin identificar')
     setCategoria('Otros')
     setMensaje('Preparando lectura de texto. Puede tardar un poco en el teléfono...')
     let trabajador
@@ -225,16 +330,42 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
           }
         }
       })
-      let imagenPreparada = fuente
-      try { imagenPreparada = await prepararImagen(fuente) } catch { /* OCR original si el navegador no permite preprocesar */ }
-      const resultado = await trabajador.recognize(imagenPreparada)
+      // Primero OCR sobre la imagen original: el contraste forzado de la
+      // versión anterior puede borrar letras finas en boletas arrugadas.
+      const original = await trabajador.recognize(fuente)
       if (lecturaId !== lecturaIdRef.current) return
-      const texto = resultado.data.text || ''
+      let texto = original.data.text || ''
+      let datos = extraerDatosBoleta(texto, mesSeleccionado)
+      // Segundo intento únicamente si faltan datos importantes.
+      if (!datos.comercio || !datos.fecha || !datos.total) {
+        try {
+          const mejorada = await prepararImagen(fuente)
+          const segundaLectura = await trabajador.recognize(mejorada)
+          if (lecturaId !== lecturaIdRef.current) return
+          const textoAlternativo = segundaLectura.data.text || ''
+          const alternativos = extraerDatosBoleta(textoAlternativo, mesSeleccionado)
+          // No sobrescribir datos correctos de la primera lectura.
+          // Solo tomar sugerencias ausentes; todo requiere revisión final.
+          if (!datos.comercio && alternativos.comercio) {
+            datos.comercio = alternativos.comercio
+            datos.certezaComercio = alternativos.certezaComercio
+          }
+          if (!datos.fecha && alternativos.fecha) datos.fecha = alternativos.fecha
+          if (!datos.total && alternativos.total) {
+            datos.total = alternativos.total
+            datos.certezaTotal = alternativos.certezaTotal
+          }
+          if (datos.categoria === 'Otros' && alternativos.categoria !== 'Otros') datos.categoria = alternativos.categoria
+          texto = `${texto}\n\n--- Segunda lectura (contraste) ---\n${textoAlternativo}`
+        } catch { /* Mantener resultado de la imagen original */ }
+      }
+      if (lecturaId !== lecturaIdRef.current) return
       setTextoDetectado(texto)
-      const datos = extraerDatosBoleta(texto)
       if (datos.comercio) setComercio(datos.comercio)
+      setCertezaComercio(datos.certezaComercio)
       if (datos.fecha) setFecha(datos.fecha)
       if (datos.total) setTotal(String(datos.total))
+      setCertezaTotal(datos.certezaTotal)
       if (datos.categoria) setCategoria(datos.categoria)
       setMensaje(texto.trim()
         ? (datos.total && datos.comercio ? 'Lectura finalizada. Revisa todos los datos antes de aceptar.' : 'Lectura parcial. Completa los campos que faltan y revisa especialmente el monto total.')
@@ -321,6 +452,8 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
     lecturaIdRef.current += 1
     setLeyendo(false)
     setTextoDetectado('')
+    setCertezaComercio('sin identificar')
+    setCertezaTotal('sin identificar')
     detenerCamara()
     setImagen('')
     setModo('elegir')
@@ -418,7 +551,16 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
           <form onSubmit={confirmar} style={{ display: 'grid', gap: 16 }}>
             <label style={estilos.etiqueta}>
               Comercio
-              <input style={estilos.campo} value={comercio} onChange={(e) => setComercio(e.target.value)} placeholder="Ej.: Supermercado" required />
+              <input style={estilos.campo} value={comercio} onChange={(e) => { setComercio(e.target.value); setCertezaComercio('revisado por usuario') }} placeholder="Ej.: Supermercado" required />
+              <span style={{ fontSize: 13, color: 'inherit', opacity: 0.78 }}>
+                {certezaComercio === 'alta'
+                  ? 'Nombre comercial reconocido. Confirma que corresponda a tu boleta.'
+                  : certezaComercio === 'baja'
+                    ? 'Nombre sugerido a partir del encabezado. Verifícalo antes de guardar.'
+                    : certezaComercio === 'revisado por usuario'
+                      ? 'Nombre editado manualmente.'
+                      : 'No identificamos el comercio con seguridad. Escríbelo manualmente.'}
+              </span>
             </label>
             <label style={estilos.etiqueta}>
               Fecha de compra
@@ -426,7 +568,14 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
             </label>
             <label style={estilos.etiqueta}>
               Total en pesos chilenos
-              <input style={estilos.campo} type="number" min="1" step="1" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="Ej.: 15990" required />
+              <input style={estilos.campo} type="number" min="1" step="1" value={total} onChange={(e) => { setTotal(e.target.value); setCertezaTotal('revisado por usuario') }} placeholder="Ej.: 15990" required />
+              <span style={{ fontSize: 13, color: 'inherit', opacity: 0.8 }}>
+                {certezaTotal === 'alta' ? 'Monto detectado junto a una etiqueta de pago. Verifica que sea el total final.'
+                  : certezaTotal === 'media' ? 'Monto sugerido a partir de «TOTAL». Revísalo con la boleta.'
+                  : certezaTotal === 'conflicto' ? 'Encontramos varios totales posibles. Escribe el monto pagado para evitar errores.'
+                  : certezaTotal === 'revisado por usuario' ? 'Monto corregido manualmente. Compruébalo antes de aceptar.'
+                  : 'No encontramos un total claro. Escríbelo manualmente.'}
+              </span>
             </label>
             <label style={estilos.etiqueta}>
               Categoría
