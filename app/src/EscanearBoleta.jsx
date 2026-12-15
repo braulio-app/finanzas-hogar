@@ -285,6 +285,7 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
   const [metodoPago, setMetodoPago] = useState('Débito')
   const [etiquetaPago, setEtiquetaPago] = useState('')
   const [leyendo, setLeyendo] = useState(false)
+  const [estabilidad, setEstabilidad] = useState('comprobando')
   const [textoDetectado, setTextoDetectado] = useState('')
   const [porcentaje, setPorcentaje] = useState(0)
   const lecturaIdRef = useRef(0)
@@ -311,6 +312,52 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
         setMensaje('No se pudo iniciar la vista de cámara. Prueba subir una imagen.')
       })
     }
+  }, [modo])
+
+  // Comparación local de fotogramas pequeños: detecta movimiento aparente,
+  // sin grabar ni enviar video. Es orientativa, no garantiza nitidez.
+  useEffect(() => {
+    if (modo !== 'camara') return undefined
+    const video = videoRef.current
+    if (!video) return undefined
+
+    setEstabilidad('comprobando')
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 48
+    const contexto = canvas.getContext('2d', { willReadFrequently: true })
+    if (!contexto) return undefined
+
+    let anterior = null
+    let lecturasEstables = 0
+    let activo = true
+    const intervalo = setInterval(() => {
+      if (!activo || video.readyState < 2 || !video.videoWidth) return
+      try {
+        contexto.drawImage(video, 0, 0, canvas.width, canvas.height)
+        const pixeles = contexto.getImageData(0, 0, canvas.width, canvas.height).data
+        const actual = new Uint8Array(canvas.width * canvas.height)
+        let suma = 0
+        for (let i = 0; i < actual.length; i++) {
+          const j = i * 4
+          actual[i] = (pixeles[j] * 0.299 + pixeles[j + 1] * 0.587 + pixeles[j + 2] * 0.114) | 0
+          if (anterior) suma += Math.abs(actual[i] - anterior[i])
+        }
+        if (anterior) {
+          const variacion = suma / actual.length
+          if (variacion < 7.5) {
+            lecturasEstables = Math.min(4, lecturasEstables + 1)
+          } else {
+            lecturasEstables = 0
+          }
+          setEstabilidad(lecturasEstables >= 3 ? 'estable' : 'movimiento')
+        }
+        anterior = actual
+      } catch {
+        setEstabilidad('comprobando')
+      }
+    }, 220)
+    return () => { activo = false; clearInterval(intervalo) }
   }, [modo])
 
   async function leerImagen(fuente) {
@@ -387,6 +434,7 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
   async function abrirCamara() {
     setMensaje('')
     setImagen('')
+    setEstabilidad('comprobando')
     detenerCamara()
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -406,7 +454,11 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
     }
   }
 
-  function capturarImagen() {
+  function capturarImagen(forzar = false) {
+    if (!forzar && estabilidad !== 'estable') {
+      setMensaje('La cámara parece estar moviéndose. Apóyala un momento o usa «Capturar igualmente» si la imagen se ve clara.')
+      return
+    }
     const video = videoRef.current
     if (!video?.videoWidth || !video?.videoHeight) {
       setMensaje('La cámara todavía no muestra una imagen. Intenta nuevamente.')
@@ -496,6 +548,62 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
 
   return (
     <section className="panel escaner-boleta" style={{ maxWidth: 760, marginInline: 'auto' }}>
+      <style>{`
+        .fdh-escaneo-marco {
+          position: relative;
+          isolation: isolate;
+          overflow: hidden;
+          border-radius: 14px;
+          background: #EEF3F0;
+          min-height: 80px;
+        }
+        .fdh-escaneo-imagen {
+          display: block;
+          width: 100%;
+          max-height: 340px;
+          object-fit: contain;
+          margin-inline: auto;
+        }
+        .fdh-escaneo-capa {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          border: 1px solid rgba(23, 107, 82, .45);
+          border-radius: inherit;
+          background: linear-gradient(to bottom, rgba(15, 46, 34, .035), transparent 28%, rgba(15, 46, 34, .055));
+        }
+        .fdh-escaneo-linea {
+          position: absolute;
+          left: 5%;
+          right: 5%;
+          top: 0;
+          height: 3px;
+          border-radius: 99px;
+          background: #2DD19B;
+          box-shadow: 0 0 10px 3px rgba(45, 209, 155, .55), 0 0 28px 8px rgba(45, 209, 155, .18);
+          animation: fdh-linea-escaneo 2.4s ease-in-out infinite alternate;
+        }
+        .fdh-escaneo-esquina {
+          position: absolute;
+          width: 20px;
+          height: 20px;
+          border-color: #2DD19B;
+          border-style: solid;
+          border-width: 0;
+          opacity: .9;
+        }
+        .fdh-esquina-1 { top: 10px; left: 10px; border-top-width: 3px; border-left-width: 3px; }
+        .fdh-esquina-2 { top: 10px; right: 10px; border-top-width: 3px; border-right-width: 3px; }
+        .fdh-esquina-3 { bottom: 10px; left: 10px; border-bottom-width: 3px; border-left-width: 3px; }
+        .fdh-esquina-4 { bottom: 10px; right: 10px; border-bottom-width: 3px; border-right-width: 3px; }
+        @keyframes fdh-linea-escaneo {
+          from { top: 7%; }
+          to { top: 93%; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .fdh-escaneo-linea { animation: none; top: 50%; }
+        }
+      `}</style>
       <header style={{ marginBottom: 20 }}>
         <h2 style={{ marginBottom: 8 }}>Escanear boleta</h2>
         <p style={{ color: 'inherit', opacity: 0.78, lineHeight: 1.55 }}>
@@ -527,9 +635,21 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
         <div style={{ display: 'grid', gap: 12 }}>
           <video ref={videoRef} autoPlay playsInline muted style={estilos.video} aria-label="Vista en vivo de la cámara" />
           <p style={{ opacity: 0.8 }}>Coloca la boleta completa dentro de la imagen, sin reflejos.</p>
-          <button type="button" className="guardar" onClick={capturarImagen}>
+          <p role="status" style={{ margin: 0, fontWeight: 600, color: 'inherit' }}>
+            {estabilidad === 'estable'
+              ? '✓ Cámara estable. Puedes capturar la boleta.'
+              : estabilidad === 'movimiento'
+                ? '↔ Hay movimiento. Mantén el teléfono quieto un momento.'
+                : 'Comprobando estabilidad de la cámara...'}
+          </p>
+          <button type="button" className="guardar" onClick={() => capturarImagen()}>
             Capturar boleta
           </button>
+          {estabilidad !== 'estable' && (
+            <button type="button" className="boton-secundario" onClick={() => capturarImagen(true)}>
+              Capturar igualmente
+            </button>
+          )}
           <button type="button" className="cancelar" onClick={volver}>
             Volver
           </button>
@@ -539,11 +659,22 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
       {modo === 'revision' && (
         <div style={{ display: 'grid', gap: 16 }}>
           {imagen && (
-            <img
-              src={imagen}
-              alt="Vista previa de la boleta"
-              style={{ width: '100%', maxHeight: 340, objectFit: 'contain', borderRadius: 12, background: '#EEF3F0' }}
-            />
+            <div className={`fdh-escaneo-marco${leyendo ? ' fdh-escaneo-activo' : ''}`}>
+              <img
+                src={imagen}
+                alt="Vista previa de la boleta"
+                className="fdh-escaneo-imagen"
+              />
+              {leyendo && (
+                <div className="fdh-escaneo-capa" aria-hidden="true">
+                  <span className="fdh-escaneo-linea" />
+                  <span className="fdh-escaneo-esquina fdh-esquina-1" />
+                  <span className="fdh-escaneo-esquina fdh-esquina-2" />
+                  <span className="fdh-escaneo-esquina fdh-esquina-3" />
+                  <span className="fdh-escaneo-esquina fdh-esquina-4" />
+                </div>
+              )}
+            </div>
           )}
           <div role="status" style={{ padding: 14, borderRadius: 12, background: '#EAF5EF', color: '#18372C' }}>
             <strong>{leyendo ? `Leyendo boleta... ${porcentaje}%` : 'Revisión de la boleta'}</strong>
