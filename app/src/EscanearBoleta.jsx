@@ -1,268 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { createWorker } from 'tesseract.js'
+import { interpretarBoleta, avisosLectura } from './boletaReconocimiento'
+import { prepararImagenMejorada } from './imagenBoletaLocal'
+import { prepararFotoParaEscaneo } from './abrirImagenBoleta'
 
 const METODOS_PAGO = ['Efectivo', 'Débito', 'Crédito', 'Transferencia', 'Otro']
-
+const AVISOS_VACIOS = { comercio: '', fecha: '', total: '' }
 const CATEGORIAS = [
   'Alimentación', 'Arriendo', 'Gastos comunes', 'Agua', 'Luz', 'Gas',
   'Transporte', 'Salud', 'Educación', 'Compras', 'Ahorro', 'Otros'
 ]
-
-// Reglas orientativas para boletas chilenas: nunca guardar sin confirmación.
-function normalizarTexto(valor) {
-  return String(valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
-}
-
-function leerPesos(fragmento) {
-  const limpio = String(fragmento).trim().replace(/\s/g, '').replace(/^\$/, '')
-  if (!/^\d[\d.,]*$/.test(limpio)) return null
-  // CLP: 12.990 / 12,990 / 12990. Se rechazan centavos ambiguos.
-  const numero = Number(limpio.replace(/[.,]/g, ''))
-  return Number.isSafeInteger(numero) && numero > 0 && numero <= 100000000 ? numero : null
-}
-
-function extraerMontos(linea) {
-  const encontrados = []
-  // No interpretar porcentajes, RUT ni números con decimales ambiguos como dinero.
-  const patron = /(?:\$\s*)?(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d{1,8})(?![\d.,%])/g
-  for (const match of linea.matchAll(patron)) {
-    const monto = leerPesos(match[1])
-    if (monto !== null) encontrados.push(monto)
-  }
-  return encontrados
-}
-
-// Identificación conservadora del comercio: no inventar nombres a partir de texto dudoso.
-// Las marcas se devuelven limpias, sin número de caja, sucursal ni datos tributarios.
-const MARCAS = [
-  ['Líder', /\b(?:LIDER|L1DER|HIPER\s*LIDER|EXPRESS\s*(?:DE\s*)?LIDER)\b/],
-  ['Santa Isabel', /\bSANTA\s*ISABEL\b/],
-  ['Jumbo', /\bJUMBO\b/],
-  ['Unimarc', /\bUNI\s*MARC\b/],
-  ['Tottus', /\bTOTTUS\b/],
-  ['Acuenta', /\bA\s*CUENTA\b/],
-  ['Mayorista 10', /\bMAYORISTA\s*10\b/],
-  ['Alvi', /\bALVI\b/],
-  ['Central Mayorista', /\bCENTRAL\s*MAYORISTA\b/],
-  ['OK Market', /\bOK\s*MARKET\b/],
-  ['Oxxo', /\bOXXO\b/],
-  ['Cruz Verde', /\bCRUZ\s*VERDE\b/],
-  ['Salcobrand', /\bSALCO\s*BRAND\b/],
-  ['Farmacias Ahumada', /\bFARMACIAS?\s*AHUMADA\b/],
-  ['Dr. Simi', /\b(?:DR\.?\s*SIMI|FARMACIAS?\s*SIMILARES)\b/],
-  ['Copec', /\bCOPEC\b/],
-  ['Shell', /\bSHELL\b/],
-  ['Aramco', /\bARAMCO\b/],
-  ['Petrobras', /\bPETROBRAS\b/],
-  ['Pronto', /\bPRONTO\b/],
-  ['Falabella', /\bFALABELLA\b/],
-  ['Ripley', /\bRIPLEY\b/],
-  ['Paris', /\bPARIS\b/],
-  ['Hites', /\bHITES\b/],
-  ['La Polar', /\bLA\s*POLAR\b/],
-  ['Sodimac', /\bSODIMAC\b/],
-  ['Easy', /\bEASY\b/],
-  ['Construmart', /\bCONSTRUMART\b/],
-  ['Mercado Libre', /\bMERCADO\s*LIBRE\b/],
-  ['McDonald’s', /\bMC\s*DONALD'?S?\b/],
-  ['Burger King', /\bBURGER\s*KING\b/],
-  ['Doggis', /\bDOGGIS\b/],
-  ['Juan Maestro', /\bJUAN\s*MAESTRO\b/],
-  ['Starbucks', /\bSTARBUCKS\b/],
-  ['Dunkin', /\bDUNKIN\b/],
-]
-
-// Encabezados que NO son nombres de comercio. Excluye datos de pagos y documentos.
-const LINEA_ADMINISTRATIVA = /(?:R\.?U\.?T\.?|\bRUT\b|BOLETA|FACTURA|FOLIO|DOCUMENTO|GIRO|DIREC|DOMICILIO|TELEFONO|\bFONO\b|\bTEL\b|SUCURSAL|\bLOCAL\b|CAJER[OA]|FECHA|HORA|WWW\.|HTTPS?|IVA|GRACIAS|CLIENTE|ORIGINAL|ELECTRONIC[AO]|TOTAL|NUMERO|\bNRO\b|VENTA|PAGO|TICKET|COMPRA|DESCUENTO|TARJETA|TRANSACCION|AUTORIZACION|OPERACION|\bCAJA\b|\bPOS\b|MEDIO\s*DE\s*PAGO|\bSII\b|\bNETO\b|\bEXENTO\b|\bRECAUD|\bEXIJA|\bVUELTO|\bSUBTOTAL|\bMONTO|\bEMISOR|\bRECEPTOR|\bTIMBRE|\bRESOLUCION|\bRES\.?\s*EXENTA|\bCODIGO|\bBOL\.?|\bN\s*[°º#]|\bCLP\b)/
-const FORMA_SOCIETARIA = /\b(?:SPA|S\.?A\.?|LTDA|EIRL|SOCIEDAD|COMERCIALIZADORA|INVERSIONES|DISTRIBUIDORA|SERVICIOS|EMPRESA|EMPRESAS)\b/
-
-function limpiarLineaComercio(linea) {
-  return linea
-    .replace(/[|_*~^<>]/g, ' ')
-    .replace(/^[-.:;#\s]+|[-.:;#\s]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function identificarComercio(lineas) {
-  const encabezado = lineas.slice(0, Math.min(22, Math.max(10, Math.ceil(lineas.length * 0.5))))
-  // La marca comercial puede aparecer junto a «BOLETA», «SUCURSAL» o «CAJA».
-  // En la versión anterior se descartaban esas líneas antes de buscar la marca.
-  for (const lineaOriginal of encabezado) {
-    const linea = normalizarTexto(lineaOriginal)
-    if (/\b(?:PROMOCION|OFERTA|BENEFICIO|PRODUCTO|DESCUENTO|PUNTOS)\b/.test(linea)) continue
-    for (const [nombre, expresion] of MARCAS) {
-      if (expresion.test(linea)) return { nombre, certeza: 'alta' }
-    }
-  }
-
-  // Si no hay marca conocida, considerar líneas cortas del encabezado.
-  // Se excluyen datos tributarios, teléfonos, montos, calles y fecha.
-  const candidatos = []
-  for (let indice = 0; indice < Math.min(12, lineas.length); indice++) {
-    const original = limpiarLineaComercio(lineas[indice])
-    const linea = normalizarTexto(original)
-    const letras = (linea.match(/[A-ZÑ]/g) || []).length
-    const digitos = (linea.match(/\d/g) || []).length
-    if (original.length < 4 || original.length > 58 || letras < 4 || digitos > 3) continue
-    if (LINEA_ADMINISTRATIVA.test(linea) || FORMA_SOCIETARIA.test(linea)) continue
-    if (/^(?:\d|\$|[+*/=])/.test(linea) || /\d{2}[\/.\-]\d{2}/.test(linea)) continue
-    if (/\b(?:CALLE|AVENIDA|AVDA|PASAJE|COMUNA|REGION|CHILE|CONTACTO|EMAIL|CORREO|UNIDAD|PRECIO|CANTIDAD|COD\.?|DESCRIPCION)\b/.test(linea)) continue
-    const palabras = linea.split(/\s+/).filter(Boolean)
-    if (palabras.length > 6) continue
-    const puntaje = (indice === 0 ? 4 : indice < 4 ? 3 : 1) +
-      (palabras.length <= 4 ? 2 : 0) + (digitos === 0 ? 2 : 0)
-    candidatos.push({ nombre: original, puntaje })
-  }
-  candidatos.sort((a, b) => b.puntaje - a.puntaje)
-  if (candidatos[0]?.puntaje >= 6) return { nombre: candidatos[0].nombre, certeza: 'baja' }
-  return { nombre: '', certeza: 'sin identificar' }
-}
-
-function identificarFecha(lineas, mesSeleccionado) {
-  const candidatos = []
-  const patrones = [
-    /(?:^|[^\d])(\d{1,2})\s*[\/\.\-]\s*(\d{1,2})\s*[\/\.\-]\s*(20\d{2}|\d{2})(?!\d)/g,
-    /(?:^|[^\d])(20\d{2})\s*[\/\.\-]\s*(\d{1,2})\s*[\/\.\-]\s*(\d{1,2})(?!\d)/g,
-  ]
-  const hoy = new Date()
-  for (let i = 0; i < lineas.length; i++) {
-    const texto = normalizarTexto(lineas[i])
-    for (const patron of patrones) {
-      for (const match of texto.matchAll(patron)) {
-        const primeroAnio = match[1].length === 4
-        let anio = Number(primeroAnio ? match[1] : match[3])
-        if (anio < 100) anio += 2000
-        const mes = Number(match[2]); const dia = Number(primeroAnio ? match[3] : match[1])
-        const fecha = new Date(anio, mes - 1, dia)
-        if (fecha.getFullYear() !== anio || fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) continue
-        if (anio < 2010 || fecha.getTime() > hoy.getTime() + 48 * 60 * 60 * 1000) continue
-        const valor = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
-        let puntos = /\b(?:FECHA|EMISION|EMITIDA|COMPRA)\b/.test(texto) ? 6 : 1
-        if (mesSeleccionado && valor.startsWith(mesSeleccionado)) puntos += 3
-        if (i < 12) puntos += 1
-        candidatos.push({ valor, puntos })
-      }
-    }
-  }
-  candidatos.sort((a, b) => b.puntos - a.puntos)
-  return candidatos[0]?.valor || ''
-}
-
-function extraerDatosBoleta(texto, mesSeleccionado) {
-  const lineas = texto.split(/\r?\n/).map(linea => linea.trim()).filter(Boolean)
-  const unidas = lineas.join(' ')
-  const comercioDetectado = identificarComercio(lineas)
-  const comercio = comercioDetectado.nombre
-  const certezaComercio = comercioDetectado.certeza
-  const fecha = identificarFecha(lineas, mesSeleccionado)
-
-  // Elegir únicamente importes asociados a una etiqueta de pago clara.
-  // No usar el mayor número de la boleta: puede ser efectivo recibido, RUT u otros datos.
-  const candidatos = []
-  const RECHAZAR = /SUB\s*TOTAL|TOTAL\s*(?:PRODUCTOS|ARTICULOS|ITEMS|UNIDADES|DESCUENTOS|AHORRO|PUNTOS|EXENTO|AFECTO|NETO|IVA|IMPUESTOS)|\bIVA\b|\bI\.?V\.?A\.?\b|VUELTO|CAMBIO|DESCUENTO|AHORRO|PROPINA|EFECTIVO\s*(?:RECIBIDO|ENTREGADO)|DINERO\s*RECIBIDO|\bNETO\b|\bEXENTO\b|PUNTOS|RECARGO|DONACION|RETENCION|CANTIDAD|TRANSFERENCIA\s*NUMERO/
-  const ETIQUETAS = [
-    { patron: /TOTAL\s*(?:A\s*PAGAR|PAGADO|DE\s*LA\s*COMPRA|COMPRA|VENTA|BOLETA|GENERAL|FINAL)/, puntos: 12 },
-    { patron: /(?:MONTO|IMPORTE|VALOR)\s*(?:TOTAL|A\s*PAGAR|PAGADO)/, puntos: 11 },
-    { patron: /(?:A\s*PAGAR|TOTAL\s*PAGO|PAGO\s*TOTAL)/, puntos: 10 },
-    { patron: /\bTOTAL\b/, puntos: 7 },
-  ]
-
-  for (let i = 0; i < lineas.length; i++) {
-    const linea = normalizarTexto(lineas[i])
-    if (RECHAZAR.test(linea)) continue
-    const etiqueta = ETIQUETAS.find(item => item.patron.test(linea))
-    if (!etiqueta) continue
-    const coincidencia = etiqueta.patron.exec(linea)
-    const resto = lineas[i].slice(coincidencia.index + coincidencia[0].length)
-    // Exigir valor monetario plausible; evitar número de caja, cuotas, RUT, fechas, etc.
-    const obtenerMontos = cadena => extraerMontos(cadena)
-      .filter(valor => valor >= 100 && valor <= 100000000)
-    let montos = obtenerMontos(resto)
-    let desdeSiguiente = false
-    if (montos.length === 0 && lineas[i + 1]) {
-      const siguiente = normalizarTexto(lineas[i + 1])
-      // Solo la línea inmediatamente siguiente si parece un valor aislado.
-      // Así evitamos capturar el precio de un producto o un monto de otra etiqueta.
-      if (/^\s*(?:CLP\s*)?\$?\s*\d[\d., ]*\s*$/.test(siguiente)) {
-        montos = obtenerMontos(lineas[i + 1])
-        desdeSiguiente = true
-      }
-    }
-    // Una línea con varios importes sin etiqueta específica es ambigua.
-    if (montos.length !== 1) continue
-    candidatos.push({
-      valor: montos[0],
-      puntuacion: etiqueta.puntos + (i / Math.max(1, lineas.length)) + (desdeSiguiente ? 0.1 : 0),
-      origen: linea,
-      etiquetaFuerte: etiqueta.puntos >= 10,
-    })
-  }
-  candidatos.sort((a, b) => b.puntuacion - a.puntuacion)
-  const principal = candidatos[0]
-  const segundo = candidatos.find(c => c.valor !== principal?.valor)
-  // Evitar rellenar el monto si dos líneas convincentes dan resultados distintos.
-  const conflicto = Boolean(principal && segundo && segundo.puntuacion >= principal.puntuacion - 1)
-  const total = conflicto ? null : principal?.valor ?? null
-  const certezaTotal = conflicto ? 'conflicto' : !principal ? 'sin identificar' : principal.etiquetaFuerte ? 'alta' : 'media'
-
-  const contenido = normalizarTexto(unidas)
-  let categoria = 'Otros'
-  if (/SUPERMERCADO|LIDER|JUMBO|UNIMARC|SANTA ISABEL|TOTTUS|ALMACEN|PANADERIA|FRUTERIA|RESTAURANTE|CAFETERIA|COMIDA|OK MARKET/.test(contenido)) categoria = 'Alimentación'
-  else if (/FARMACIA|SALCOBRAND|CRUZ VERDE|DOCTOR|CLINICA|HOSPITAL/.test(contenido)) categoria = 'Salud'
-  else if (/BENCINA|COMBUSTIBLE|COPEC|SHELL|PETROBRAS|PEAJE|METRO|TRANSPORTE/.test(contenido)) categoria = 'Transporte'
-  else if (/LIBRERIA|COLEGIO|UNIVERSIDAD|CURSO|EDUCACION/.test(contenido)) categoria = 'Educación'
-  else if (/ELECTRICIDAD|ENEL|CGE/.test(contenido)) categoria = 'Luz'
-  else if (/AGUA POTABLE|AGUAS ANDINAS/.test(contenido)) categoria = 'Agua'
-  else if (/GASCO|METROGAS|ABASTIBLE|LIPIGAS/.test(contenido)) categoria = 'Gas'
-  else if (/TIENDA|RETAIL|FALABELLA|RIPLEY|PARIS|MERCADO LIBRE/.test(contenido)) categoria = 'Compras'
-  return { comercio, certezaComercio, fecha, total, certezaTotal, categoria }
-}
-
-// Aumentar legibilidad del texto tenue/arrugado antes de realizar OCR.
-async function prepararImagen(fuente) {
-  const objeto = fuente instanceof Blob ? fuente : await fetch(fuente).then(r => r.blob())
-  const bitmap = await createImageBitmap(objeto)
-  try {
-    const escala = Math.min(2, 2400 / Math.max(bitmap.width, bitmap.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(bitmap.width * escala))
-    canvas.height = Math.max(1, Math.round(bitmap.height * escala))
-    const contexto = canvas.getContext('2d', { willReadFrequently: true })
-    contexto.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    const imagen = contexto.getImageData(0, 0, canvas.width, canvas.height)
-    const pixeles = imagen.data
-    for (let i = 0; i < pixeles.length; i += 4) {
-      const gris = 0.299 * pixeles[i] + 0.587 * pixeles[i + 1] + 0.114 * pixeles[i + 2]
-      const contraste = Math.min(255, Math.max(0, (gris - 125) * 1.55 + 145))
-      pixeles[i] = contraste
-      pixeles[i + 1] = contraste
-      pixeles[i + 2] = contraste
-    }
-    contexto.putImageData(imagen, 0, 0)
-    return canvas
-  } finally {
-    bitmap.close()
-  }
-}
-
-const estilos = {
-  campo: {
-    width: '100%', minHeight: 48, padding: '12px 14px',
-    border: '1px solid #C9DDD1', borderRadius: 10,
-    background: '#FFFFFF', color: '#18372C', fontSize: 16
-  },
-  opcion: {
-    flex: '1 1 200px', minHeight: 64, padding: 14, borderRadius: 12,
-    border: '1px solid #BFD9CA', background: '#EAF5EF',
-    color: '#176B52', fontWeight: 600
-  },
-  etiqueta: { display: 'grid', gap: 7, fontWeight: 500 },
-  video: {
-    display: 'block', width: '100%', maxHeight: 420,
-    borderRadius: 14, background: '#10241B', objectFit: 'contain'
-  }
-}
 
 /**
  * Entrada de cámara y archivos con verificación manual.
@@ -272,23 +19,35 @@ const estilos = {
 export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado }) {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
-  const archivoRef = useRef(null)
   const [modo, setModo] = useState('elegir')
   const [imagen, setImagen] = useState('')
   const [mensaje, setMensaje] = useState('')
+  const [subiendoImagen, setSubiendoImagen] = useState(false)
+  const ultimoArchivoRef = useRef(null)
   const [comercio, setComercio] = useState('')
-  const [certezaComercio, setCertezaComercio] = useState('sin identificar')
   const [fecha, setFecha] = useState('')
   const [total, setTotal] = useState('')
-  const [certezaTotal, setCertezaTotal] = useState('sin identificar')
   const [categoria, setCategoria] = useState('Alimentación')
-  const [metodoPago, setMetodoPago] = useState('Débito')
+  const [metodoPago, setMetodoPago] = useState('Otro')
   const [etiquetaPago, setEtiquetaPago] = useState('')
   const [leyendo, setLeyendo] = useState(false)
   const [estabilidad, setEstabilidad] = useState('comprobando')
-  const [textoDetectado, setTextoDetectado] = useState('')
   const [porcentaje, setPorcentaje] = useState(0)
   const lecturaIdRef = useRef(0)
+  const imagenParaOCRRef = useRef(null)
+  const [confirmado, setConfirmado] = useState(false)
+  const [avisos, setAvisos] = useState(AVISOS_VACIOS)
+
+  function aplicarResultado(datos) {
+    setComercio(datos.comercio || '')
+    setFecha(datos.fecha || '')
+    setTotal(Number(datos.total) > 0 ? String(datos.total) : '')
+    setCategoria(datos.categoria || 'Otros')
+    setMetodoPago(datos.metodoPago || 'Otro')
+    setConfirmado(false)
+    setAvisos(avisosLectura(datos))
+  }
+
 
   function detenerCamara() {
     if (streamRef.current) {
@@ -363,15 +122,15 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
   async function leerImagen(fuente) {
     const lecturaId = ++lecturaIdRef.current
     setLeyendo(true)
+    setConfirmado(false)
     setPorcentaje(0)
-    setTextoDetectado('')
     setComercio('')
-    setCertezaComercio('sin identificar')
     setFecha('')
     setTotal('')
-    setCertezaTotal('sin identificar')
+    setMetodoPago('Otro')
     setCategoria('Otros')
-    setMensaje('Preparando lectura de texto. Puede tardar un poco en el teléfono...')
+    setMensaje('')
+    setAvisos(AVISOS_VACIOS)
     let trabajador
     try {
       trabajador = await createWorker('spa', 1, {
@@ -381,50 +140,33 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
           }
         }
       })
-      // Primero OCR sobre la imagen original: el contraste forzado de la
-      // versión anterior puede borrar letras finas en boletas arrugadas.
+      // Dos lecturas complementarias: imagen original + papel corregido con CLAHE.
+      // El analizador contrasta las evidencias en lugar de rechazar cualquier discrepancia.
       const original = await trabajador.recognize(fuente)
       if (lecturaId !== lecturaIdRef.current) return
-      let texto = original.data.text || ''
-      let datos = extraerDatosBoleta(texto, mesSeleccionado)
-      // Segundo intento únicamente si faltan datos importantes.
-      if (!datos.comercio || !datos.fecha || !datos.total) {
-        try {
-          const mejorada = await prepararImagen(fuente)
-          const segundaLectura = await trabajador.recognize(mejorada)
-          if (lecturaId !== lecturaIdRef.current) return
-          const textoAlternativo = segundaLectura.data.text || ''
-          const alternativos = extraerDatosBoleta(textoAlternativo, mesSeleccionado)
-          // No sobrescribir datos correctos de la primera lectura.
-          // Solo tomar sugerencias ausentes; todo requiere revisión final.
-          if (!datos.comercio && alternativos.comercio) {
-            datos.comercio = alternativos.comercio
-            datos.certezaComercio = alternativos.certezaComercio
-          }
-          if (!datos.fecha && alternativos.fecha) datos.fecha = alternativos.fecha
-          if (!datos.total && alternativos.total) {
-            datos.total = alternativos.total
-            datos.certezaTotal = alternativos.certezaTotal
-          }
-          if (datos.categoria === 'Otros' && alternativos.categoria !== 'Otros') datos.categoria = alternativos.categoria
-          texto = `${texto}\n\n--- Segunda lectura (contraste) ---\n${textoAlternativo}`
-        } catch { /* Mantener resultado de la imagen original */ }
+      const primerTexto = original.data.text || ''
+      let texto = primerTexto
+      // Se realiza una segunda lectura con segmentación de líneas, más útil para tablas de boletas.
+      setPorcentaje(0)
+      try {
+        const imagenMejorada = await prepararImagenMejorada(fuente)
+        if (lecturaId !== lecturaIdRef.current) return
+        await trabajador.setParameters({ tessedit_pageseg_mode: '6' })
+        const segunda = await trabajador.recognize(imagenMejorada)
+        if (lecturaId !== lecturaIdRef.current) return
+        const alternativo = segunda.data.text || ''
+        if (alternativo.trim()) texto = `${alternativo}\n${primerTexto}`
+        // Ninguna fotografía se envía a un servidor durante estas dos lecturas.
+      } catch {
+        // Si el navegador no soporta el tratamiento de imagen, conserva el OCR original.
+        // La lectura original permanece disponible si falla el contraste.
       }
+      const resultado = interpretarBoleta({ texto, mesSeleccionado })
       if (lecturaId !== lecturaIdRef.current) return
-      setTextoDetectado(texto)
-      if (datos.comercio) setComercio(datos.comercio)
-      setCertezaComercio(datos.certezaComercio)
-      if (datos.fecha) setFecha(datos.fecha)
-      if (datos.total) setTotal(String(datos.total))
-      setCertezaTotal(datos.certezaTotal)
-      if (datos.categoria) setCategoria(datos.categoria)
-      setMensaje(texto.trim()
-        ? (datos.total && datos.comercio ? 'Lectura finalizada. Revisa todos los datos antes de aceptar.' : 'Lectura parcial. Completa los campos que faltan y revisa especialmente el monto total.')
-        : 'No se distinguió texto. Prueba otra foto con buena iluminación o completa los datos manualmente.')
-    } catch (e) {
-      if (lecturaId === lecturaIdRef.current) {
-        setMensaje('No se pudo completar el reconocimiento. Revisa la conexión o escribe los datos manualmente.')
-      }
+      aplicarResultado(resultado)
+      setMensaje('')
+    } catch {
+      if (lecturaId === lecturaIdRef.current) setMensaje('Falló el OCR local. Puedes completar los datos manualmente o intentar nuevamente.')
     } finally {
       if (trabajador) await trabajador.terminate().catch(() => {})
       if (lecturaId === lecturaIdRef.current) setLeyendo(false)
@@ -469,12 +211,15 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
     const escala = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight))
     canvas.width = Math.round(video.videoWidth * escala)
     canvas.height = Math.round(video.videoHeight * escala)
-    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+    const contextoFoto = canvas.getContext('2d')
+    if (!contextoFoto) { setMensaje('No se pudo preparar la foto de la cámara.'); return }
+    contextoFoto.drawImage(video, 0, 0, canvas.width, canvas.height)
     canvas.toBlob((blob) => {
       if (!blob) {
         setMensaje('No se pudo capturar la imagen. Intenta nuevamente.')
         return
       }
+      imagenParaOCRRef.current = blob
       setImagen(URL.createObjectURL(blob))
       detenerCamara()
       setModo('revision')
@@ -482,49 +227,62 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
     }, 'image/jpeg', 0.88)
   }
 
+  async function procesarArchivo(archivo) {
+    if (!archivo || subiendoImagen) return
+    ultimoArchivoRef.current = archivo
+    setSubiendoImagen(true)
+    setMensaje('')
+    const cargaId = ++lecturaIdRef.current
+    try {
+      const fotoLista = await prepararFotoParaEscaneo(archivo)
+      if (cargaId !== lecturaIdRef.current) return
+      detenerCamara()
+      imagenParaOCRRef.current = fotoLista
+      setImagen(URL.createObjectURL(fotoLista))
+      setModo('revision')
+      ultimoArchivoRef.current = null
+      void leerImagen(fotoLista)
+    } catch (error) {
+      if (cargaId === lecturaIdRef.current) {
+        setMensaje(error instanceof Error ? error.message : 'No se pudo abrir esta fotografía.')
+      }
+    } finally {
+      if (cargaId === lecturaIdRef.current) setSubiendoImagen(false)
+    }
+  }
+
   function subirArchivo(evento) {
     const archivo = evento.target.files?.[0]
-    if (!archivo) return
-
-    if (!archivo.type.startsWith('image/')) {
-      setMensaje('Por ahora selecciona una imagen JPG, PNG o similar. Los PDF se incorporarán después.')
-      evento.target.value = ''
-      return
-    }
-    if (archivo.size > 10 * 1024 * 1024) {
-      setMensaje('La imagen supera los 10 MB. Selecciona una más pequeña.')
-      evento.target.value = ''
-      return
-    }
-
-    detenerCamara()
-    setImagen(URL.createObjectURL(archivo))
-    setModo('revision')
-    void leerImagen(archivo)
-    evento.target.value = ''
+    evento.target.value = '' // Permite elegir dos veces la misma foto.
+    if (archivo) void procesarArchivo(archivo)
   }
 
   function volver() {
     lecturaIdRef.current += 1
     setLeyendo(false)
-    setTextoDetectado('')
-    setCertezaComercio('sin identificar')
-    setCertezaTotal('sin identificar')
+    setSubiendoImagen(false)
+    setConfirmado(false)
     detenerCamara()
     setImagen('')
+    imagenParaOCRRef.current = null
+    ultimoArchivoRef.current = null
     setModo('elegir')
     setMensaje('')
+    setAvisos(AVISOS_VACIOS)
   }
 
   function confirmar(evento) {
     evento.preventDefault()
+    if (!confirmado) {
+      setMensaje('Marca la casilla para confirmar que revisaste la boleta.'); return
+    }
     const monto = Number(total)
     if (!comercio.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !Number.isFinite(monto) || monto <= 0) {
-      setMensaje('Completa el comercio, una fecha válida y un monto mayor que cero.')
+      setMensaje('Revisa los campos antes de guardar.')
       return
     }
     if (mesSeleccionado && !fecha.startsWith(mesSeleccionado)) {
-      setMensaje('La fecha debe corresponder al mes que estás viendo en la aplicación.')
+      setMensaje('La boleta corresponde a otro mes. Selecciónalo en la aplicación.')
       return
     }
     if (leyendo) {
@@ -546,215 +304,173 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
     })
   }
 
+  const puedeGuardar = !leyendo && confirmado && comercio.trim() && fecha && Number(total) > 0
+  const avisoComercio = !leyendo && !comercio.trim() ? avisos.comercio : ''
+  const avisoFecha = !leyendo && !fecha ? avisos.fecha : ''
+  const avisoTotal = !leyendo && !(Number(total) > 0) ? avisos.total : ''
   return (
-    <section className="panel escaner-boleta" style={{ maxWidth: 760, marginInline: 'auto' }}>
+    <section className="panel escaner-boleta fdh-scan33">
       <style>{`
-        .fdh-escaneo-marco {
-          position: relative;
-          isolation: isolate;
-          overflow: hidden;
-          border-radius: 14px;
-          background: #EEF3F0;
-          min-height: 80px;
+        .fdh-scan33 { max-width: 720px; margin-inline: auto; }
+        .fdh-scan33 .fdh-intro { margin: 0 0 16px; }
+        .fdh-scan33 .fdh-intro h2 { margin: 0 0 5px; font-size: 1.35rem; font-weight: 650; }
+        .fdh-scan33 .fdh-intro p { margin: 0; opacity: .72; font-size: .91rem; line-height: 1.5; }
+        .fdh-scan33 .fdh-acciones { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+        .fdh-scan33 .fdh-accion {
+          min-height: 62px; background: #EAF5EF; color: #176B52; border: 1px solid #BFD9CA;
+          border-radius: 13px; padding: 10px; font-size: .94rem; font-weight: 650; cursor: pointer;
         }
-        .fdh-escaneo-imagen {
-          display: block;
-          width: 100%;
-          max-height: 340px;
-          object-fit: contain;
-          margin-inline: auto;
+        .fdh-scan33 .fdh-accion:focus-visible { outline: 3px solid #2c9d77; outline-offset: 3px; }
+        /* El selector REAL recibe el toque; no depende de .click() en un input oculto. */
+        .fdh-scan33 .fdh-file-btn { position: relative; display: flex; justify-content: center;
+          align-items: center; gap: 8px; overflow: hidden; text-align: center; }
+        .fdh-scan33 .fdh-file-btn input[type="file"] { position: absolute; inset: 0; width: 100%;
+          height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+        .fdh-scan33 .fdh-file-btn:focus-within { outline: 3px solid #2c9d77; outline-offset: 3px; }
+        .fdh-scan33 .fdh-file-btn:has(input:disabled) { opacity: .5; }
+        .fdh-scan33 .fdh-vista { position: relative; overflow: hidden; border-radius: 15px; background: #eaf5ef; }
+        .fdh-scan33 .fdh-vista img { display: block; max-height: 225px; width: 100%; object-fit: contain; }
+        .fdh-scan33 .fdh-scanline { position: absolute; top: 8%; left: 6%; right: 6%; height: 3px;
+          border-radius: 99px; background: #28c58e; box-shadow: 0 0 10px #28c58e;
+          animation: fdh-scan33-line 2.2s ease-in-out infinite alternate; pointer-events: none;
         }
-        .fdh-escaneo-capa {
-          position: absolute;
-          inset: 0;
-          pointer-events: none;
-          border: 1px solid rgba(23, 107, 82, .45);
-          border-radius: inherit;
-          background: linear-gradient(to bottom, rgba(15, 46, 34, .035), transparent 28%, rgba(15, 46, 34, .055));
+        @keyframes fdh-scan33-line { to { top: 91%; } }
+        .fdh-scan33 .fdh-fotoacciones { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 16px; }
+        .fdh-scan33 .fdh-enlace { background: none; color: inherit; opacity: .82; border: 0;
+          padding: 6px 0; font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
         }
-        .fdh-escaneo-linea {
-          position: absolute;
-          left: 5%;
-          right: 5%;
-          top: 0;
-          height: 3px;
-          border-radius: 99px;
-          background: #2DD19B;
-          box-shadow: 0 0 10px 3px rgba(45, 209, 155, .55), 0 0 28px 8px rgba(45, 209, 155, .18);
-          animation: fdh-linea-escaneo 2.4s ease-in-out infinite alternate;
+        .fdh-scan33 .fdh-form { display: grid; gap: 15px; }
+        .fdh-scan33 .fdh-campo { display: grid; gap: 6px; font-size: .91rem; font-weight: 620; }
+        .fdh-scan33 .fdh-campo input, .fdh-scan33 .fdh-campo select {
+          min-height: 50px; height: auto; width: 100%; border: 1px solid #c4d9ce; border-radius: 11px;
+          padding: 10px 13px; font-size: 16px; font-weight: 500; color: #18372C; background: #fff;
         }
-        .fdh-escaneo-esquina {
-          position: absolute;
-          width: 20px;
-          height: 20px;
-          border-color: #2DD19B;
-          border-style: solid;
-          border-width: 0;
-          opacity: .9;
+        .fdh-scan33 .fdh-campo input:focus-visible, .fdh-scan33 .fdh-campo select:focus-visible {
+          outline: 3px solid rgba(23,107,82,.24); border-color: #176B52;
         }
-        .fdh-esquina-1 { top: 10px; left: 10px; border-top-width: 3px; border-left-width: 3px; }
-        .fdh-esquina-2 { top: 10px; right: 10px; border-top-width: 3px; border-right-width: 3px; }
-        .fdh-esquina-3 { bottom: 10px; left: 10px; border-bottom-width: 3px; border-left-width: 3px; }
-        .fdh-esquina-4 { bottom: 10px; right: 10px; border-bottom-width: 3px; border-right-width: 3px; }
-        @keyframes fdh-linea-escaneo {
-          from { top: 7%; }
-          to { top: 93%; }
+        .fdh-scan33 .fdh-fallo-lectura { display: block; margin-top: 3px; padding-left: 10px;
+          border-left: 3px solid #b46922; color: #854911; font-size: .84rem; font-weight: 500; line-height: 1.45;
         }
-        @media (prefers-reduced-motion: reduce) {
-          .fdh-escaneo-linea { animation: none; top: 50%; }
+        .tema-oscuro .fdh-scan33 .fdh-fallo-lectura { color: #ffd6a3; border-left-color: #e7a65c; }
+        .fdh-scan33 .fdh-campo input[aria-invalid="true"] { border-color: #bd7230; }
+        .fdh-scan33 .fdh-revisado { display: flex; align-items: flex-start; gap: 10px; padding: 12px;
+          border-radius: 12px; background: #EAF5EF; color: #18372C; font-size: .88rem; line-height: 1.5; cursor: pointer;
         }
+        .fdh-scan33 .fdh-revisado input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #176B52; }
+        .fdh-scan33 .fdh-guardar { min-height: 54px; width: 100%; background: #176B52; color: #fff;
+          border-radius: 12px; border: 0; font-weight: 650; font-size: 1rem; padding: 12px; }
+        .fdh-scan33 .fdh-guardar:disabled { opacity: .48; cursor: not-allowed; }
+        .fdh-scan33 .fdh-error { margin: 4px 0 10px; font-size: .85rem; color: #b34c4c; line-height: 1.5; }
+        .fdh-scan33 .fdh-privacidad { font-size: .77rem; opacity: .64; margin: 12px 0 0; }
+        .fdh-scan33 .fdh-video { display: block; width: 100%; max-height: 440px; background: #111; border-radius: 14px; object-fit: contain; }
+        @media(max-width: 460px) { .fdh-scan33 .fdh-acciones { grid-template-columns: 1fr; } }
+        @media(prefers-reduced-motion: reduce) { .fdh-scan33 .fdh-scanline { animation: none; top: 50%; } }
       `}</style>
-      <header style={{ marginBottom: 20 }}>
-        <h2 style={{ marginBottom: 8 }}>Escanear boleta</h2>
-        <p style={{ color: 'inherit', opacity: 0.78, lineHeight: 1.55 }}>
-          Usa la cámara o elige una imagen que recibiste por WhatsApp o descargaste de internet.
-        </p>
-      </header>
+
+      <div className="fdh-intro">
+        <h2>{modo === 'revision' ? 'Revisar boleta' : 'Escanear boleta'}</h2>
+        {modo === 'elegir' && <p>Fotografía una boleta o selecciona una imagen.</p>}
+      </div>
 
       {modo === 'elegir' && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
-          <button type="button" style={estilos.opcion} onClick={abrirCamara}>
-            📷 Abrir cámara
-          </button>
-          <button type="button" style={estilos.opcion} onClick={() => archivoRef.current?.click()}>
-            🖼️ Subir boleta o captura
-          </button>
-        </div>
-      )}
-
-      <input
-        ref={archivoRef}
-        type="file"
-        accept="image/*"
-        aria-label="Seleccionar imagen de boleta"
-        onChange={subirArchivo}
-        style={{ display: 'none' }}
-      />
-
-      {modo === 'camara' && (
-        <div style={{ display: 'grid', gap: 12 }}>
-          <video ref={videoRef} autoPlay playsInline muted style={estilos.video} aria-label="Vista en vivo de la cámara" />
-          <p style={{ opacity: 0.8 }}>Coloca la boleta completa dentro de la imagen, sin reflejos.</p>
-          <p role="status" style={{ margin: 0, fontWeight: 600, color: 'inherit' }}>
-            {estabilidad === 'estable'
-              ? '✓ Cámara estable. Puedes capturar la boleta.'
-              : estabilidad === 'movimiento'
-                ? '↔ Hay movimiento. Mantén el teléfono quieto un momento.'
-                : 'Comprobando estabilidad de la cámara...'}
-          </p>
-          <button type="button" className="guardar" onClick={() => capturarImagen()}>
-            Capturar boleta
-          </button>
-          {estabilidad !== 'estable' && (
-            <button type="button" className="boton-secundario" onClick={() => capturarImagen(true)}>
-              Capturar igualmente
+        <>
+          <div className="fdh-acciones">
+            <button type="button" className="fdh-accion" onClick={abrirCamara}>📷 Abrir cámara</button>
+            <label className="fdh-accion fdh-file-btn">
+              <span aria-hidden="true">🖼️</span> Elegir desde Fotos o Archivos
+              <input type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.gif,.bmp,.tif,.tiff"
+                aria-label="Elegir fotografía de la galería o Archivos"
+                onChange={subirArchivo} disabled={subiendoImagen} />
+            </label>
+          </div>
+          {subiendoImagen && <p className="fdh-privacidad" role="status" aria-live="polite">Preparando foto…</p>}
+          {mensaje && ultimoArchivoRef.current && !subiendoImagen && (
+            <button type="button" className="fdh-enlace" onClick={() => void procesarArchivo(ultimoArchivoRef.current)}>
+              Reintentar con esta foto
             </button>
           )}
-          <button type="button" className="cancelar" onClick={volver}>
-            Volver
-          </button>
+          <p className="fdh-privacidad">La foto se procesa en este dispositivo.</p>
+        </>
+      )}
+
+
+      {modo === 'camara' && (
+        <div style={{ display: 'grid', gap: 11 }}>
+          <video ref={videoRef} autoPlay playsInline muted className="fdh-video" aria-label="Cámara" />
+          <p role="status" style={{ fontSize: '.85rem', margin: 0 }}>
+            {estabilidad === 'estable' ? '✓ Cámara estable' : estabilidad === 'movimiento'
+              ? 'Mantén el teléfono quieto' : 'Enfocando…'}
+          </p>
+          <button className="fdh-guardar" type="button" onClick={() => capturarImagen()}>Tomar foto</button>
+          {estabilidad !== 'estable' && <button type="button" className="fdh-enlace" onClick={() => capturarImagen(true)}>Tomar igualmente</button>}
+          <button type="button" className="fdh-enlace" onClick={volver}>Volver</button>
         </div>
       )}
 
       {modo === 'revision' && (
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div>
           {imagen && (
-            <div className={`fdh-escaneo-marco${leyendo ? ' fdh-escaneo-activo' : ''}`}>
-              <img
-                src={imagen}
-                alt="Vista previa de la boleta"
-                className="fdh-escaneo-imagen"
-              />
-              {leyendo && (
-                <div className="fdh-escaneo-capa" aria-hidden="true">
-                  <span className="fdh-escaneo-linea" />
-                  <span className="fdh-escaneo-esquina fdh-esquina-1" />
-                  <span className="fdh-escaneo-esquina fdh-esquina-2" />
-                  <span className="fdh-escaneo-esquina fdh-esquina-3" />
-                  <span className="fdh-escaneo-esquina fdh-esquina-4" />
-                </div>
-              )}
+            <div className="fdh-vista">
+              <img src={imagen} alt="Fotografía de la boleta" />
+              {leyendo && <span className="fdh-scanline" aria-hidden="true" />}
             </div>
           )}
-          <div role="status" style={{ padding: 14, borderRadius: 12, background: '#EAF5EF', color: '#18372C' }}>
-            <strong>{leyendo ? `Leyendo boleta... ${porcentaje}%` : 'Revisión de la boleta'}</strong>
-            <p style={{ marginTop: 6 }}>Los campos vacíos no se pudieron identificar con seguridad. Comprueba el comercio, la fecha, el monto y la categoría antes de registrar.</p>
-            {!leyendo && imagen && <button type="button" onClick={() => void leerImagen(imagen)} className="boton-secundario" style={{ marginTop: 10 }}>Volver a analizar</button>}
-          </div>
-          {textoDetectado && (
-            <details>
-              <summary>Ver texto que leyó el escáner</summary>
-              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 180, overflowY: 'auto', fontSize: 12 }}>{textoDetectado}</pre>
-            </details>
+          {leyendo ? (
+            <p role="status" style={{ margin: '12px 0 16px', fontSize: '.9rem', opacity: .78 }}>Leyendo boleta… {porcentaje}%</p>
+          ) : (
+            <div className="fdh-fotoacciones">
+              <button className="fdh-enlace" type="button" onClick={volver}>Elegir otra foto</button>
+              <button className="fdh-enlace" type="button" onClick={() => void leerImagen(imagenParaOCRRef.current || imagen)}>Reintentar lectura</button>
+            </div>
           )}
-          <form onSubmit={confirmar} style={{ display: 'grid', gap: 16 }}>
-            <label style={estilos.etiqueta}>
-              Comercio
-              <input style={estilos.campo} value={comercio} onChange={(e) => { setComercio(e.target.value); setCertezaComercio('revisado por usuario') }} placeholder="Ej.: Supermercado" required />
-              <span style={{ fontSize: 13, color: 'inherit', opacity: 0.78 }}>
-                {certezaComercio === 'alta'
-                  ? 'Nombre comercial reconocido. Confirma que corresponda a tu boleta.'
-                  : certezaComercio === 'baja'
-                    ? 'Nombre sugerido a partir del encabezado. Verifícalo antes de guardar.'
-                    : certezaComercio === 'revisado por usuario'
-                      ? 'Nombre editado manualmente.'
-                      : 'No identificamos el comercio con seguridad. Escríbelo manualmente.'}
-              </span>
+
+          <form className="fdh-form" onSubmit={confirmar}>
+            <label className="fdh-campo">Comercio
+              <input value={comercio} onChange={e => { setComercio(e.target.value); setConfirmado(false); setMensaje('') }}
+                aria-invalid={Boolean(avisoComercio)} aria-describedby={avisoComercio ? 'fdh-aviso-comercio' : undefined}
+                placeholder="Nombre del comercio" autoComplete="off" required />
+              {avisoComercio && <span id="fdh-aviso-comercio" className="fdh-fallo-lectura" role="status">{avisoComercio}</span>}
             </label>
-            <label style={estilos.etiqueta}>
-              Fecha de compra
-              <input style={estilos.campo} type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required />
+            <label className="fdh-campo">Fecha
+              <input type="date" value={fecha} onChange={e => { setFecha(e.target.value); setConfirmado(false); setMensaje('') }}
+                aria-invalid={Boolean(avisoFecha)} aria-describedby={avisoFecha ? 'fdh-aviso-fecha' : undefined} required />
+              {avisoFecha && <span id="fdh-aviso-fecha" className="fdh-fallo-lectura" role="status">{avisoFecha}</span>}
             </label>
-            <label style={estilos.etiqueta}>
-              Total en pesos chilenos
-              <input style={estilos.campo} type="number" min="1" step="1" value={total} onChange={(e) => { setTotal(e.target.value); setCertezaTotal('revisado por usuario') }} placeholder="Ej.: 15990" required />
-              <span style={{ fontSize: 13, color: 'inherit', opacity: 0.8 }}>
-                {certezaTotal === 'alta' ? 'Monto detectado junto a una etiqueta de pago. Verifica que sea el total final.'
-                  : certezaTotal === 'media' ? 'Monto sugerido a partir de «TOTAL». Revísalo con la boleta.'
-                  : certezaTotal === 'conflicto' ? 'Encontramos varios totales posibles. Escribe el monto pagado para evitar errores.'
-                  : certezaTotal === 'revisado por usuario' ? 'Monto corregido manualmente. Compruébalo antes de aceptar.'
-                  : 'No encontramos un total claro. Escríbelo manualmente.'}
-              </span>
+            <label className="fdh-campo">Total pagado ($)
+              <input type="number" inputMode="numeric" min="1" step="1" value={total}
+                onChange={e => { setTotal(e.target.value); setConfirmado(false); setMensaje('') }}
+                aria-invalid={Boolean(avisoTotal)} aria-describedby={avisoTotal ? 'fdh-aviso-total' : undefined}
+                placeholder="Ej.: 2930" required />
+              {avisoTotal && <span id="fdh-aviso-total" className="fdh-fallo-lectura" role="status">{avisoTotal}</span>}
             </label>
-            <label style={estilos.etiqueta}>
-              Categoría
-              <select style={estilos.campo} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-                {CATEGORIAS.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+            <label className="fdh-campo">Categoría
+              <select value={categoria} onChange={e => { setCategoria(e.target.value); setConfirmado(false) }}>
+                {CATEGORIAS.map(opcion => <option key={opcion} value={opcion}>{opcion}</option>)}
               </select>
             </label>
-            <label style={estilos.etiqueta}>
-              ¿Cómo pagaste?
-              <select style={estilos.campo} value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)}>
-                {METODOS_PAGO.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+            <label className="fdh-campo">Medio de pago
+              <select value={metodoPago} onChange={e => { setMetodoPago(e.target.value); setConfirmado(false) }}>
+                {METODOS_PAGO.map(opcion => <option key={opcion} value={opcion}>{opcion}</option>)}
               </select>
             </label>
-            <label style={estilos.etiqueta}>
-              Nombre para reconocer tu tarjeta o cuenta (opcional)
-              <input style={estilos.campo} type="text" maxLength={40} autoComplete="off"
-                value={etiquetaPago} onChange={(e) => setEtiquetaPago(e.target.value)}
+            <label className="fdh-campo">Nombre de cuenta o tarjeta (opcional)
+              <input type="text" value={etiquetaPago} maxLength={40} autoComplete="off"
+                onChange={e => { setEtiquetaPago(e.target.value); setConfirmado(false) }}
                 placeholder="Ej.: Débito personal" />
-              <span style={{ fontSize: 13, opacity: 0.8 }}>
-                No escribas números de tarjeta, CVV, PIN ni contraseñas.
-                {metodoPago === 'Crédito' && ' Al pagar la tarjeta más adelante, evita registrar otra vez esta compra como gasto.'}
-              </span>
             </label>
-            <button type="submit" className="guardar" disabled={leyendo}>Aceptar y registrar gasto</button>
-            <button type="button" className="cancelar" onClick={volver}>Descartar imagen y volver</button>
+            <label className="fdh-revisado">
+              <input type="checkbox" checked={confirmado} onChange={e => setConfirmado(e.target.checked)} required />
+              <span>Revisé el total y la fecha en la boleta.</span>
+            </label>
+            {mensaje && <p className="fdh-error" role="alert">{mensaje}</p>}
+            <button className="fdh-guardar" type="submit" disabled={!puedeGuardar}>Guardar gasto</button>
           </form>
         </div>
       )}
 
-      {mensaje && <p role="status" style={{ marginTop: 16, lineHeight: 1.5 }}>{mensaje}</p>}
-
-      <p style={{ marginTop: 18, fontSize: 13, opacity: 0.75 }}>
-        El OCR se ejecuta en tu navegador, pero el motor puede descargar archivos de idioma desde internet.
-        La imagen no se envía deliberadamente a un servicio de análisis externo. Solo se guarda el gasto si lo confirmas.
-      </p>
-      {typeof onCerrar === 'function' && (
-        <button type="button" className="cancelar" onClick={() => { lecturaIdRef.current += 1; detenerCamara(); onCerrar() }}>
-          Cerrar escáner
-        </button>
-      )}
+      {mensaje && modo !== 'revision' && <p className="fdh-error" role="alert">{mensaje}</p>}
+      {typeof onCerrar === 'function' && <button type="button" className="fdh-enlace"
+        style={{ marginTop: 16 }} onClick={() => { lecturaIdRef.current += 1; detenerCamara(); onCerrar() }}>Cerrar escáner</button>}
     </section>
   )
 }

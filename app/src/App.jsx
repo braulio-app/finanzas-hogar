@@ -256,6 +256,47 @@ function descargarArchivo(
   URL.revokeObjectURL(url)
 }
 
+// Presentación animada: no modifica saldos ni movimientos.
+function DineroAnimado({ valor, formatoDinero }) {
+  const numero = Number(valor) || 0
+  const [mostrado, setMostrado] = useState(numero)
+
+  useEffect(() => {
+    const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reducido || document.visibilityState === 'hidden') {
+      setMostrado(numero)
+      return undefined
+    }
+
+    let animacion = 0
+    let inicio = null
+    const duracion = 650
+    // Se anima solo el texto visible; el dato financiero original permanece intacto.
+    setMostrado(0)
+    const avanzar = (tiempo) => {
+      if (inicio === null) inicio = tiempo
+      const progreso = Math.min((tiempo - inicio) / duracion, 1)
+      const suavizado = 1 - Math.pow(1 - progreso, 3)
+      setMostrado(Math.round(numero * suavizado))
+      if (progreso < 1) animacion = requestAnimationFrame(avanzar)
+      else setMostrado(numero)
+    }
+    animacion = requestAnimationFrame(avanzar)
+    return () => cancelAnimationFrame(animacion)
+  }, [numero])
+
+  return (
+    <span aria-label={formatoDinero(numero)}>
+      <span aria-hidden="true">{formatoDinero(mostrado)}</span>
+    </span>
+  )
+}
+
+function saludoDelDia() {
+  const hora = new Date().getHours()
+  return hora < 12 ? '¡Buen día!' : hora < 20 ? '¡Buenas tardes!' : '¡Buenas noches!'
+}
+
 function App() {
   const [
     modoOscuro,
@@ -402,6 +443,12 @@ function App() {
   )
 
   const [mostrarEditorSaldo, setMostrarEditorSaldo] = useState(false)
+  const [mostrarSaludo, setMostrarSaludo] = useState(true)
+  useEffect(() => {
+    const temporizador = setTimeout(() => setMostrarSaludo(false), 9000)
+    return () => clearTimeout(temporizador)
+  }, [])
+
 
   const mesesOrdenados =
     useMemo(
@@ -2573,12 +2620,51 @@ function App() {
                 .inicio-v2 .acciones-v2 { grid-template-columns:1fr; }
                 .inicio-v2 .saldo-v2 .saldo-importe { font-size:2.35rem; }
               }
-              @media(prefers-reduced-motion:reduce) { .inicio-v2 .acciones-v2 button { transition:none; } }
+              /* Entrada discreta: solo se ejecuta al mostrar Inicio. */
+              @keyframes aparecer-inicio-v2 {
+                from { opacity: 0; transform: translateY(-10px); }
+                to { opacity: 1; transform: translateY(0); }
+              }
+              .inicio-v2 .saldo-v2 { animation: aparecer-inicio-v2 .5s ease-out both; }
+              .inicio-v2 .resumen-v2 { animation: aparecer-inicio-v2 .55s .09s ease-out both; }
+              .inicio-v2 .bienvenida-v2 .saludo-apertura-v2 {
+                display: inline-flex; align-items: center; padding: 7px 12px;
+                margin: 0 0 9px; border-radius: 999px;
+                background: #e1f2e8; color: #176b52;
+                font-size: .85rem; font-weight: 600;
+                animation: aparecer-inicio-v2 .4s ease-out both;
+                max-height: 80px; overflow: hidden;
+                opacity: 1; transform: translateY(0);
+                transition: opacity 2.2s ease-in-out, transform 2.2s ease-in-out,
+                  max-height 2.2s ease-in-out, padding 2.2s ease-in-out, margin 2.2s ease-in-out;
+              }
+              .inicio-v2 .bienvenida-v2 .saludo-apertura-v2.saludo-saliendo-v2 {
+                opacity: 0; transform: translateY(-7px);
+                max-height: 0; padding-top: 0; padding-bottom: 0;
+                margin-bottom: 0;
+                pointer-events: none;
+                animation: none;
+              }
+              .tema-oscuro .inicio-v2 .bienvenida-v2 .saludo-apertura-v2 {
+                background: #244533; color: #c4eed5;
+              }
+              @media(prefers-reduced-motion:reduce) {
+                .inicio-v2 .acciones-v2 button { transition:none; }
+                .inicio-v2 .saldo-v2, .inicio-v2 .resumen-v2,
+                .inicio-v2 .bienvenida-v2 .saludo-apertura-v2 { animation:none; transition:none; }
+              }
             `}</style>
 
             <div className="inicio-v2">
               <div className="bienvenida-v2">
                 <div>
+                  <p
+                    className={`saludo-apertura-v2${mostrarSaludo ? '' : ' saludo-saliendo-v2'}`}
+                    role="status"
+                    aria-hidden={!mostrarSaludo}
+                  >
+                    {saludoDelDia()} Bienvenido a Finanzas del Hogar.
+                  </p>
                   <p>Tu panorama financiero</p>
                   <h2>{nombreDelMes(mesSeleccionado)}</h2>
                 </div>
@@ -2587,12 +2673,12 @@ function App() {
               <section className="saldo-v2" aria-label="Saldo disponible del mes">
                 <div>
                   <p className="saldo-label">Saldo disponible</p>
-                  <strong className="saldo-importe">{formatoDinero(datosActuales.saldoFinal)}</strong>
+                  <strong className="saldo-importe"><DineroAnimado valor={datosActuales.saldoFinal} formatoDinero={formatoDinero} /></strong>
                   <p className="saldo-aclaracion">Lo que tienes disponible después de tus ingresos y gastos registrados.</p>
                 </div>
                 <div className="saldo-lateral">
-                  <div><span>Ingresos del mes</span><strong>{formatoDinero(datosActuales.ingresos)}</strong></div>
-                  <div className="salida"><span>Gastos del mes</span><strong>{formatoDinero(datosActuales.gastos)}</strong></div>
+                  <div><span>Ingresos del mes</span><strong><DineroAnimado valor={datosActuales.ingresos} formatoDinero={formatoDinero} /></strong></div>
+                  <div className="salida"><span>Gastos del mes</span><strong><DineroAnimado valor={datosActuales.gastos} formatoDinero={formatoDinero} /></strong></div>
                 </div>
               </section>
 
