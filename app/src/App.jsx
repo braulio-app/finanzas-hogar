@@ -2271,6 +2271,7 @@ function App() {
           <header className="encabezado">
             <div>
               <p className="etiqueta">
+                <img src="/pwa-192x192.png" width="36" height="36" alt="" />
                 MI HOGAR
               </p>
 
@@ -2380,6 +2381,7 @@ function App() {
         <header className="encabezado">
           <div>
             <p className="etiqueta">
+              <img src="/pwa-192x192.png" width="36" height="36" alt="" />
               MI HOGAR
             </p>
 

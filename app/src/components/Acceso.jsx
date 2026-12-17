@@ -35,11 +35,7 @@ export default function Acceso() {
   return (
     <main className="acceso">
       <section aria-labelledby="titulo-acceso">
-        <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64">
-          <rect width="64" height="64" rx="20" fill="#176b52"/>
-          <path d="M13 30 32 14 51 30M18 27V49H46V27M26 41v-5m6 5V32m6 9V28"
-            fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
+        <img className="acceso-logo" src="/pwa-512x512.png" width="148" height="148" alt="" />
         <h1 id="titulo-acceso">Finanzas del Hogar</h1>
         <p role="status">{uid ? 'Sesión iniciada con Google.' : 'Accede con tu cuenta de Google.'}</p>
         {!sesion ? <p role="alert">Falta revisar la configuración de Firebase.</p> :

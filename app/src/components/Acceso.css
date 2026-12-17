@@ -3,7 +3,7 @@
   place-items: center;
   min-height: 100dvh;
   padding: 16px;
-  background: linear-gradient(160deg, #e1f4ea, var(--fondo-app) 70%);
+  background: linear-gradient(145deg, #e6fff1, #ccf6e3 55%, #eefaf2);
   text-align: center;
   color: #40584e;
 }
@@ -27,8 +27,8 @@
   border: 1px solid #747775;
   border-radius: 30px;
   background: white;
-  color: #1f1f1f;
-  font: 500 16px Arial, sans-serif;
+  color: #092f25;
+  font: 600 16px Arial, sans-serif;
   cursor: pointer;
 }
 .acceso button:hover { background: #f4f8f6; }
@@ -36,3 +36,11 @@
 .acceso button:disabled { cursor: wait; opacity: .7; }
 .acceso small { display: block; margin-top: 26px; border-top: 1px solid var(--borde-ui); padding-top: 18px; font-size: 14px; }
 .acceso [role=alert] { margin-top: 16px; color: #a42d24; }
+
+.acceso-logo {
+  display: block;
+  margin: 0 auto;
+  width: clamp(100px, 36vw, 148px);
+  height: auto;
+  border-radius: 22%;
+}

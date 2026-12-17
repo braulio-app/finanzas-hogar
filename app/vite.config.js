@@ -10,13 +10,14 @@ export default defineConfig({
       registerType: 'autoUpdate',
 
       manifest: {
+        lang: 'es-CL',
         name: 'Finanzas del Hogar',
         short_name: 'Finanzas',
 
         description:
           'Control sencillo de ingresos, gastos y planificación del hogar.',
 
-        theme_color: '#28745b',
+        theme_color: '#004332',
         background_color: '#ffffff',
 
         display: 'standalone',
@@ -33,6 +34,12 @@ export default defineConfig({
             src: '/pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
+          },
+          {
+            src: '/maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },

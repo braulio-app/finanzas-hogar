@@ -130,6 +130,9 @@ select:focus-visible {
 }
 
 .etiqueta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   font-size: 0.78rem;
   font-weight: 650;
@@ -1609,3 +1612,4 @@ select:focus-visible {
     animation-iteration-count: 1 !important;
   }
 }
+.encabezado .etiqueta img { border-radius: 9px; }
