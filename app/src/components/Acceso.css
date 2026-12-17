@@ -1,0 +1,38 @@
+.acceso {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 16px;
+  background: linear-gradient(160deg, #e1f4ea, var(--fondo-app) 70%);
+  text-align: center;
+  color: #40584e;
+}
+.acceso section {
+  width: min(100%, 430px);
+  background: white;
+  border: 1px solid var(--borde-ui);
+  border-radius: 26px;
+  padding: 40px clamp(20px, 5vw, 38px);
+  box-shadow: var(--sombra-ui);
+}
+.acceso h1 { font-size: clamp(24px, 5vw, 30px); color: var(--verde-oscuro); margin: 18px 0 8px; letter-spacing: -.7px; }
+.acceso p { font-size: 16px; margin: 0 0 24px; }
+.acceso button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  border: 1px solid #747775;
+  border-radius: 30px;
+  background: white;
+  color: #1f1f1f;
+  font: 500 16px Arial, sans-serif;
+  cursor: pointer;
+}
+.acceso button:hover { background: #f4f8f6; }
+.acceso button:focus-visible { outline: 3px solid var(--verde-principal); outline-offset: 4px; }
+.acceso button:disabled { cursor: wait; opacity: .7; }
+.acceso small { display: block; margin-top: 26px; border-top: 1px solid var(--borde-ui); padding-top: 18px; font-size: 14px; }
+.acceso [role=alert] { margin-top: 16px; color: #a42d24; }
