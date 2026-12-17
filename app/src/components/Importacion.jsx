@@ -1,35 +1,7 @@
 import { useState } from 'react'
 import App from '../App.jsx'
 import { resumenMensual } from '../resumenMensual.js'
-
-function ejemplo() {
-  const hoy = new Date()
-  const mes = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0')
-  const fecha = mes + '-01'
-  return {
-    tipo: 'finanzas-hogar-respaldo', version: 1,
-    datos: {
-      saldoInicialBase: 10000, meses: [mes], metasPorMes: {}, limitesPorMes: {},
-      movimientos: [
-        { id: 1, nombre: 'Venta de ejemplo', fecha, tipo: 'ingreso', categoria: 'Venta', monto: 50000 },
-        { id: 2, nombre: 'Agua de ejemplo', fecha, tipo: 'gasto', categoria: 'Agua', monto: 12000 },
-      ],
-    },
-  }
-}
-
-function memoria({ meses, movimientos, saldoInicialBase, metasPorMes, limitesPorMes }) {
-  const valores = new Map(Object.entries({
-    finanzas_guia_inicial_vista: true,
-    movimientos, finanzas_meses: meses, finanzas_mes_seleccionado: meses[0],
-    finanzas_saldo_inicial: saldoInicialBase, finanzas_metas_por_mes: metasPorMes,
-    finanzas_limites_por_mes: limitesPorMes, finanzas_ultimo_mes_real: meses[0],
-  }).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]))
-  return {
-    getItem: clave => valores.get(clave) ?? null,
-    setItem: (clave, valor) => valores.set(clave, String(valor)),
-  }
-}
+import { ejemplo, memoria } from '../demostracion.js'
 
 // Sin adaptador se practica exclusivamente en memoria con una copia ficticia.
 export default function Importacion({ uid, salir, cerrando, error, importar }) {

@@ -311,7 +311,7 @@ function saludoDelDia() {
   return hora < 12 ? '¡Buen día!' : hora < 20 ? '¡Buenas tardes!' : '¡Buenas noches!'
 }
 
-function App({ almacen = window.localStorage, demostracion = false }) {
+function App({ almacen = window.localStorage, demostracion = false, soloConsulta = false }) {
   const [
     modoOscuro,
     setModoOscuro,
@@ -1069,8 +1069,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
 
   useEffect(() => {
     if (
-      mesesOrdenados.length ===
-      0
+      soloConsulta || mesesOrdenados.length === 0
     ) {
       return undefined
     }
@@ -1183,6 +1182,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
     almacen,
     mesesOrdenados,
     datosMeses,
+    soloConsulta,
     editandoId,
     saldoInicialBase,
   ])
@@ -2237,7 +2237,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
           </div>
         </header>
 
-        <nav
+        {!soloConsulta && <nav
           className="navegacion-principal"
           aria-label="Secciones de la aplicación"
         >
@@ -2308,7 +2308,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
           >
             ⚙️ Más
           </button>
-        </nav>
+        </nav>}
 
         <section className="panel selector-mes-panel">
           <div className="selector-mes-cabecera">
@@ -2522,6 +2522,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
                 </div>
               </section>
 
+              {!soloConsulta && <>
               <div className="acciones-v2" aria-label="Registrar movimientos">
                 <button className="registrar-gasto-v2" type="button" onClick={() => irARegistrar('gasto')}>
                   <span aria-hidden="true">−</span> Registrar gasto
@@ -2540,11 +2541,12 @@ function App({ almacen = window.localStorage, demostracion = false }) {
                 📷 Escanear boleta con cámara o subir imagen
               </button>
 
+              </>}
               <div className="resumen-v2" aria-label="Detalle del mes">
                 <article className="dato-v2">
                   <span className="dato-titulo">Comenzaste el mes con</span>
                   <strong>{formatoDinero(datosActuales.saldoInicial)}</strong>
-                  {mesSeleccionado === mesesOrdenados[0] && (
+                  {!soloConsulta && mesSeleccionado === mesesOrdenados[0] && (
                     <button className="editar-inicial-v2" type="button" onClick={() => {
                       setSaldoInicialEdicion(String(saldoInicialBase))
                       setMostrarEditorSaldo(true)
@@ -2743,7 +2745,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
                   🕘 Movimientos recientes
                 </h2>
 
-                <button
+                {!soloConsulta && <button
                   type="button"
                   className="boton-secundario"
                   onClick={() =>
@@ -2753,7 +2755,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
                   }
                 >
                   Ver todos
-                </button>
+                </button>}
               </div>
 
               {movimientosMes.length ===
@@ -2764,10 +2766,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
               ) : (
                 <div className="lista">
                   {movimientosMes
-                    .slice(
-                      0,
-                      3
-                    )
+                    .slice(0, soloConsulta ? movimientosMes.length : 3)
                     .map(
                       (
                         movimiento

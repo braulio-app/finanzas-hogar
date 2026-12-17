@@ -3,6 +3,9 @@ import { initializeApp, deleteApp } from 'firebase/app'
 import { connectFirestoreEmulator, initializeFirestore, terminate } from 'firebase/firestore'
 import { almacenPrivado } from '../firebase/almacen.js'
 import { crearEmuladores } from '../firebase/emuladores.js'
+import Consulta from './Consulta.jsx'
+import { ejemplo } from '../demostracion.js'
+import { resumenMensual } from '../resumenMensual.js'
 import './Acceso.css'
 
 const pesos = valor => valor.toLocaleString('es-CL') + ' CLP'
@@ -10,9 +13,16 @@ const gasto = {
   nombre: 'Agua de ejemplo', fecha: '2026-01-10', tipo: 'gasto', categoria: 'Agua', monto: 1200,
 }
 
+// Fecha fija para que el reintento siga usando la misma copia al cambiar de mes.
+const copia = ejemplo(new Date(2026, 0, 1))
+const { meses, movimientos, saldoInicialBase } = copia.datos
+const esperado = resumenMensual(meses, movimientos, saldoInicialBase, true)[meses[0]]
+
 function Cuenta({ uid, salir, emuladores }) {
   const cliente = useRef(null)
   const [vista, mostrar] = useState({ estado: 'cargando' })
+  const [consulta, abrir] = useState(false)
+  const [aceptado, aceptar] = useState(false)
   const [ocupado, ocupar] = useState(false)
   const [pendiente, guardar] = useState(null)
   const [aviso, avisar] = useState('')
@@ -25,7 +35,7 @@ function Cuenta({ uid, salir, emuladores }) {
       if (emuladores) {
         try {
           const enlace = emuladores.vincular(uid, datos => {
-            if (!cancelado) mostrar(datos)
+            if (!cancelado) mostrar(anterior => ({ ...datos, revision: (anterior.revision ?? 0) + 1 }))
           })
           cliente.current = enlace.almacen
           cerrar = () => {
@@ -81,11 +91,38 @@ function Cuenta({ uid, salir, emuladores }) {
     }
   }
 
+  async function importar(almacen) {
+    const resultado = await almacen.importar(copia, { uid, aceptado })
+    if (resultado.verificados !== movimientos.length + meses.length + 1) {
+      throw new Error('Copia sin verificar.')
+    }
+  }
+
   const bloqueado = ocupado || Boolean(pendiente)
   const listo = vista.estado === 'listo'
   const inicial = vista.estado === 'sin-inicializar'
-  return <>
+  if (consulta && listo && vista.resumen[meses[0]]) return <>
+    <aside className="aviso-demo">Emulador · Solo consulta · Datos ficticios
+      <button onClick={() => abrir(false)}>Volver a la prueba</button>
+      <button onClick={salir}>Salir de la prueba</button>
+    </aside>
+    <Consulta key={vista.revision} vista={vista} />
+  </>
+
+  return <Marco>
     <h2>{emuladores ? 'Sesión de prueba' : 'Cuenta ' + uid.slice(-1)}</h2>
+    {inicial && emuladores && <>
+      <h3>Revisar copia de enero de 2026</h3>
+      <p>Saldo inicial {pesos(saldoInicialBase)} · Ingresos {pesos(esperado.ingresos)} · Gastos {pesos(esperado.gastos)}</p>
+      <p>Saldo esperado <strong>{pesos(esperado.saldoFinal)}</strong></p>
+      <label>
+        <input type="checkbox" checked={aceptado} disabled={bloqueado}
+          onChange={e => aceptar(e.target.checked)} />
+        Acepto importar los dos movimientos ficticios a esta cuenta de prueba.
+      </label>
+      <button disabled={!aceptado || bloqueado} onClick={() => ejecutar(importar)}>Importar ejemplo</button>
+      <p>O empieza con un saldo sin movimientos.</p>
+    </>}
     {inicial && <button disabled={bloqueado} onClick={() => ejecutar(a => a.guardarSaldo(10000, 0))}>
       Crear saldo ficticio de 10.000 CLP
     </button>}
@@ -94,6 +131,8 @@ function Cuenta({ uid, salir, emuladores }) {
       : 'Esperando confirmación del emulador…'}</p>}
     {listo && <>
       <p role="status">Saldo sincronizado · {pesos(vista.resumen['2026-01']?.saldoFinal ?? vista.saldoInicialBase)}</p>
+      {emuladores && vista.resumen[meses[0]] &&
+        <button disabled={bloqueado} onClick={() => abrir(true)}>Ver panel sincronizado</button>}
       <button disabled={bloqueado} onClick={() => {
         const id = crypto.randomUUID()
         ejecutar(a => a.guardarMovimiento(id, gasto, 0))
@@ -111,7 +150,7 @@ function Cuenta({ uid, salir, emuladores }) {
     {pendiente && (listo || inicial) &&
       <button disabled={ocupado} onClick={() => ejecutar(pendiente)}>Reintentar</button>}
     <button onClick={salir}>Salir de la prueba</button>
-  </>
+  </Marco>
 }
 
 function PruebaGoogle({ emuladores }) {
@@ -134,14 +173,17 @@ function PruebaGoogle({ emuladores }) {
     }
   }
 
-  return <>
+  if (uid && !pendiente) return <>
+    {error && <p role="alert">{error}</p>}
+    <Cuenta key={uid} uid={uid} salir={cambiar} emuladores={emuladores} />
+  </>
+  return <Marco>
     {error && <p role="alert">{error}</p>}
     {pendiente || uid === undefined ? <p role="status">Verificando sesión…</p> :
-      uid ? <Cuenta key={uid} uid={uid} salir={cambiar} emuladores={emuladores} /> :
         ['A', 'B'].map(letra => <button key={letra} onClick={() => cambiar(letra)}>
           Simular Google {letra}
         </button>)}
-  </>
+  </Marco>
 }
 
 let entornoLocal
@@ -153,16 +195,23 @@ export default function Prueba() {
     entornoLocal ??= crearEmuladores()
     activar(entornoLocal)
   }
+  if (entorno) return <PruebaGoogle emuladores={entorno} />
+  if (uid) return <Cuenta key={uid} uid={uid} salir={() => elegir(null)} />
+  return <Marco>
+    {['A', 'B'].map(letra => <button key={letra} onClick={() => elegir('prueba-' + letra)}>
+      Cuenta {letra}
+    </button>)}
+    <button onClick={probarGoogle}>Probar autenticación local</button>
+  </Marco>
+}
+
+function Marco({ children }) {
   return <main className="acceso">
     <section>
       <img className="acceso-logo" src="/pwa-192x192.png" alt="" />
       <h1>Prueba de sincronización</h1>
       <p>Solo datos ficticios · Emulador local</p>
-      {entorno ? <PruebaGoogle emuladores={entorno} /> : uid ? <Cuenta key={uid} uid={uid} salir={() => elegir(null)} /> :
-        ['A', 'B'].map(letra => <button key={letra} onClick={() => elegir('prueba-' + letra)}>
-          Cuenta {letra}
-        </button>)}
-      {!entorno && !uid && <button onClick={probarGoogle}>Probar autenticación local</button>}
+      {children}
       <small>Abre esta página en dos pestañas y elige la misma cuenta para ver los cambios. Las cuentas de prueba son compartidas.</small>
     </section>
   </main>

@@ -83,3 +83,17 @@ emite la identidad que usa Firestore. Solo se prueba el proveedor simulado,
 sin abrir Google ni pedir credenciales reales. Las cuentas A y B del acceso
 directo siguen usando tokens simulados de Firestore y son independientes
 de las dos cuentas de Authentication.
+
+### Importar un ejemplo y consultar el panel principal
+
+En una cuenta simulada vacía, revisar la copia de enero de 2026 y aceptar
+la importación. El saldo inicial de 10.000 CLP, el ingreso de 50.000 CLP
+y el gasto de 12.000 CLP dejan 48.000 CLP. Abrir «Ver panel sincronizado».
+En otra pestaña con la misma identidad simulada, añadir un gasto de 1.200 CLP.
+El panel debe actualizarse a 46.800 CLP. Salir y comprobar que otra cuenta
+no muestra esos movimientos.
+
+Este ensayo solo admite la copia ficticia incorporada. El panel usa una
+copia en memoria de la vista confirmada, en modo de consulta. Las operaciones
+se hacen desde los controles del emulador. No se importa el almacenamiento
+del navegador, no se aceptan archivos personales y no se publica ninguna regla.
