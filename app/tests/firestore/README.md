@@ -20,8 +20,12 @@ La aplicación todavía no consume este contrato. Antes de migrar, validar los d
 
 ## Importación experimental
 
-El módulo almacen.js admite únicamente el proyecto demo-finanzas-hogar. Usar un cliente conectado al emulador y una función que devuelva el UID actual. La interfaz real sigue separada. La versión esperada para crear un saldo o mes es cero.
+El módulo almacen.js admite únicamente el proyecto demo-finanzas-hogar. Usar un cliente conectado al emulador y una función que devuelva el UID actual. La ruta `/acceso` utiliza un ejemplo en memoria tras iniciar sesión. No importa datos del navegador. La ruta `/` conserva el modo local sin autenticación. La versión esperada para crear un saldo o mes es cero.
 
-Se admite una copia v1 con importes enteros CLP, hasta 400 movimientos y meses en conjunto. Los valores heredados se materializan en los meses de la copia. Se requiere consentimiento vinculado al UID. Los posibles duplicados exactos se bloquean para revisión, incluso cuando podrían ser compras legítimas.
+Se admite una copia v1 con importes enteros CLP, hasta 1500 movimientos y meses en conjunto. Los valores heredados se materializan en los meses de la copia. Se requiere consentimiento vinculado al UID. Los posibles duplicados exactos se bloquean para revisión, incluso cuando podrían ser compras legítimas.
 
 La transacción incluye saldo, meses y movimientos. Después se releen los documentos del servidor. Si se pierde la confirmación, conservar la copia y reintentar con la misma cuenta y los mismos datos. La comprobación previa de colecciones no es atómica ante escritores externos que creen otros documentos sin saldo. Antes de producción se necesita coordinar esos escritores y diseñar la revisión de coincidencias y copias grandes. Nunca borrar la copia local automáticamente.
+
+La transacción mantiene la escritura indivisible. Las lecturas se agrupan de 25 en 25. Se probó con 1499 movimientos y un mes en el emulador. Este límite experimental no garantiza el tamaño, las cuotas ni los tiempos de una operación real. Los saldos se comprueban antes de escribir.
+
+La demostración usa la aplicación principal con un almacén temporal separado por sesión. El adaptador de importación de la pantalla se puede inyectar en pruebas para simular la pérdida de confirmación. Sin adaptador, solo se carga el ejemplo en memoria. El cierre de sesión desmonta la demostración.

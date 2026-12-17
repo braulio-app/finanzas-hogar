@@ -143,3 +143,26 @@ test('una colección previa sin saldo bloquea la importación', async () => {
   await assert.rejects(a.almacen.importar(copia, a.permiso), /previos/)
   assert.equal((await movimientos(a)).size, 0)
 })
+
+test('historial grande, reintento y verificación con un segundo cliente', async () => {
+  const a = cuenta()
+  const grande = structuredClone(copia)
+  grande.datos.movimientos = Array.from({ length: 1499 }, (_, i) => ({
+    ...copia.datos.movimientos[0], id: 1000 + i, monto: 1 + i,
+  }))
+  assert.deepEqual(await a.almacen.importar(grande, a.permiso), { creados: 1501, verificados: 1501 })
+  const otro = cuenta(a.uid)
+  assert.equal((await otro.almacen.importar(grande, otro.permiso)).creados, 0)
+  assert.equal((await movimientos(otro)).size, 1499)
+})
+
+test('no carga copias que superen el límite o desborden un saldo mensual', async () => {
+  const a = cuenta()
+  const enorme = structuredClone(copia)
+  enorme.datos.movimientos = Array(1500).fill(copia.datos.movimientos[0])
+  await assert.rejects(a.almacen.importar(enorme, a.permiso))
+  const desborde = structuredClone(copia)
+  desborde.datos.saldoInicialBase = Number.MAX_SAFE_INTEGER
+  await assert.rejects(a.almacen.importar(desborde, a.permiso), /precisión/)
+  assert.equal(await a.almacen.leerSaldo(), null)
+})

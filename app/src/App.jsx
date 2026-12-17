@@ -1,3 +1,4 @@
+import { resumenMensual } from './resumenMensual.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import EscanearBoleta from './EscanearBoleta'
@@ -51,9 +52,9 @@ const coloresGrafico = [
   '#7d8b86',
 ]
 
-function leerJSON(clave, respaldo) {
+function leerJSON(almacen, clave, respaldo) {
   try {
-    const valor = localStorage.getItem(clave)
+    const valor = almacen.getItem(clave)
     return valor ? JSON.parse(valor) : respaldo
   } catch {
     return respaldo
@@ -297,13 +298,13 @@ function saludoDelDia() {
   return hora < 12 ? '¡Buen día!' : hora < 20 ? '¡Buenas tardes!' : '¡Buenas noches!'
 }
 
-function App() {
+function App({ almacen = window.localStorage, demostracion = false }) {
   const [
     modoOscuro,
     setModoOscuro,
   ] = useState(
     () =>
-      localStorage.getItem(
+      almacen.getItem(
         'modoOscuro'
       ) === 'true'
   )
@@ -313,7 +314,7 @@ function App() {
     setMovimientos,
   ] = useState(
     () =>
-      leerJSON(
+      leerJSON(almacen,
         'movimientos',
         []
       )
@@ -324,7 +325,7 @@ function App() {
     setMeses,
   ] = useState(() => {
     const nuevos =
-      leerJSON(
+      leerJSON(almacen,
         'finanzas_meses',
         null
       )
@@ -339,7 +340,7 @@ function App() {
     }
 
     const mesesViejos =
-      leerJSON(
+      leerJSON(almacen,
         'meses',
         {}
       )
@@ -372,7 +373,7 @@ function App() {
 
     const presupuestoViejo =
       Number(
-        localStorage.getItem(
+        almacen.getItem(
           'presupuesto'
         )
       ) || 0
@@ -388,7 +389,7 @@ function App() {
     setSaldoInicialBase,
   ] = useState(() => {
     const nuevo =
-      localStorage.getItem(
+      almacen.getItem(
         'finanzas_saldo_inicial'
       )
 
@@ -399,7 +400,7 @@ function App() {
     }
 
     const mesesViejos =
-      leerJSON(
+      leerJSON(almacen,
         'meses',
         {}
       )
@@ -426,7 +427,7 @@ function App() {
 
     return (
       Number(
-        localStorage.getItem(
+        almacen.getItem(
           'presupuesto'
         )
       ) || 0
@@ -464,10 +465,10 @@ function App() {
     setMesSeleccionado,
   ] = useState(() => {
     const guardado =
-      localStorage.getItem(
+      almacen.getItem(
         'finanzas_mes_seleccionado'
       ) ||
-      localStorage.getItem(
+      almacen.getItem(
         'mesSeleccionado'
       )
 
@@ -504,7 +505,7 @@ function App() {
     setMostrarGuiaInicial,
   ] = useState(
     () =>
-      localStorage.getItem(
+      almacen.getItem(
         'finanzas_guia_inicial_vista'
       ) !== 'true'
   )
@@ -546,7 +547,7 @@ function App() {
     setMetasPorMes,
   ] = useState(() => {
     const nuevas =
-      leerJSON(
+      leerJSON(almacen,
         'finanzas_metas_por_mes',
         null
       )
@@ -557,7 +558,7 @@ function App() {
 
     const vieja =
       Number(
-        localStorage.getItem(
+        almacen.getItem(
           'metaAhorro'
         )
       ) || 0
@@ -575,7 +576,7 @@ function App() {
     setLimitesPorMes,
   ] = useState(() => {
     const nuevos =
-      leerJSON(
+      leerJSON(almacen,
         'finanzas_limites_por_mes',
         null
       )
@@ -585,7 +586,7 @@ function App() {
     }
 
     const viejos =
-      leerJSON(
+      leerJSON(almacen,
         'presupuestoCategorias',
         {}
       )
@@ -661,36 +662,36 @@ function App() {
     calendario10Anos.at(-1)
 
   useEffect(() => {
-    localStorage.setItem(
+    almacen.setItem(
       'modoOscuro',
       modoOscuro
     )
-  }, [modoOscuro])
+  }, [almacen, modoOscuro])
 
   useEffect(() => {
-    localStorage.setItem(
+    almacen.setItem(
       'movimientos',
       JSON.stringify(
         movimientos
       )
     )
-  }, [movimientos])
+  }, [almacen, movimientos])
 
   useEffect(() => {
-    localStorage.setItem(
+    almacen.setItem(
       'finanzas_meses',
       JSON.stringify(
         mesesOrdenados
       )
     )
-  }, [mesesOrdenados])
+  }, [almacen, mesesOrdenados])
 
   useEffect(() => {
-    localStorage.setItem(
+    almacen.setItem(
       'finanzas_saldo_inicial',
       saldoInicialBase
     )
-  }, [saldoInicialBase])
+  }, [almacen, saldoInicialBase])
 
   useEffect(() => {
     setSaldoInicialEdicion(
@@ -698,36 +699,36 @@ function App() {
         saldoInicialBase
       )
     )
-  }, [saldoInicialBase])
+  }, [almacen, saldoInicialBase])
 
   useEffect(() => {
     if (
       mesSeleccionado
     ) {
-      localStorage.setItem(
+      almacen.setItem(
         'finanzas_mes_seleccionado',
         mesSeleccionado
       )
     }
-  }, [mesSeleccionado])
+  }, [almacen, mesSeleccionado])
 
   useEffect(() => {
-    localStorage.setItem(
+    almacen.setItem(
       'finanzas_metas_por_mes',
       JSON.stringify(
         metasPorMes
       )
     )
-  }, [metasPorMes])
+  }, [almacen, metasPorMes])
 
   useEffect(() => {
-    localStorage.setItem(
+    almacen.setItem(
       'finanzas_limites_por_mes',
       JSON.stringify(
         limitesPorMes
       )
     )
-  }, [limitesPorMes])
+  }, [almacen, limitesPorMes])
 
   useEffect(() => {
     if (
@@ -787,100 +788,10 @@ function App() {
     editandoId,
   ])
 
-  const datosMeses =
-    useMemo(() => {
-      const resultado = {}
-
-      mesesOrdenados.forEach(
-        (
-          mes,
-          indice
-        ) => {
-          const movimientosMes =
-            movimientos.filter(
-              (
-                movimiento
-              ) =>
-                movimiento.fecha?.startsWith(
-                  mes
-                )
-            )
-
-          const ingresos =
-            movimientosMes
-              .filter(
-                (
-                  movimiento
-                ) =>
-                  movimiento.tipo ===
-                  'ingreso'
-              )
-              .reduce(
-                (
-                  total,
-                  movimiento
-                ) =>
-                  total +
-                  Number(
-                    movimiento.monto
-                  ),
-                0
-              )
-
-          const gastos =
-            movimientosMes
-              .filter(
-                (
-                  movimiento
-                ) =>
-                  movimiento.tipo ===
-                  'gasto'
-              )
-              .reduce(
-                (
-                  total,
-                  movimiento
-                ) =>
-                  total +
-                  Number(
-                    movimiento.monto
-                  ),
-                0
-              )
-
-          const saldoInicial =
-            indice === 0
-              ? saldoInicialBase
-              : resultado[
-                  mesesOrdenados[
-                    indice -
-                      1
-                  ]
-                ].saldoFinal
-
-          resultado[mes] = {
-            saldoInicial,
-            ingresos,
-            gastos,
-
-            diferencia:
-              ingresos -
-              gastos,
-
-            saldoFinal:
-              saldoInicial +
-              ingresos -
-              gastos,
-          }
-        }
-      )
-
-      return resultado
-    }, [
-      mesesOrdenados,
-      movimientos,
-      saldoInicialBase,
-    ])
+  const datosMeses = useMemo(
+    () => resumenMensual(mesesOrdenados, movimientos, saldoInicialBase),
+    [mesesOrdenados, movimientos, saldoInicialBase],
+  )
 
   const datosActuales =
     datosMeses[
@@ -1236,7 +1147,7 @@ function App() {
           mesActualReal()
 
         const ultimoVisto =
-          localStorage.getItem(
+          almacen.getItem(
             'finanzas_ultimo_mes_real'
           )
 
@@ -1259,7 +1170,7 @@ function App() {
         }
 
         if (!ultimoVisto) {
-          localStorage.setItem(
+          almacen.setItem(
             'finanzas_ultimo_mes_real',
             mesReal
           )
@@ -1319,7 +1230,7 @@ function App() {
             'inicio'
           )
 
-          localStorage.setItem(
+          almacen.setItem(
             'finanzas_ultimo_mes_real',
             mesReal
           )
@@ -1339,6 +1250,7 @@ function App() {
         intervalo
       )
   }, [
+    almacen,
     mesesOrdenados,
     datosMeses,
     saldoInicialBase,
@@ -1366,7 +1278,7 @@ function App() {
 
   const cerrarGuiaInicial =
     () => {
-      localStorage.setItem(
+      almacen.setItem(
         'finanzas_guia_inicial_vista',
         'true'
       )
@@ -1420,7 +1332,7 @@ function App() {
       )
     )
 
-    localStorage.setItem(
+    almacen.setItem(
       'finanzas_ultimo_mes_real',
       mesActualReal()
     )
@@ -1962,7 +1874,7 @@ function App() {
           modoOscuro,
 
           ultimoMesReal:
-            localStorage.getItem(
+            almacen.getItem(
               'finanzas_ultimo_mes_real'
             ) ||
             mesActualReal(),
@@ -2057,7 +1969,7 @@ function App() {
         const datos =
           respaldo.datos
 
-        localStorage.setItem(
+        almacen.setItem(
           'movimientos',
 
           JSON.stringify(
@@ -2065,7 +1977,7 @@ function App() {
           )
         )
 
-        localStorage.setItem(
+        almacen.setItem(
           'finanzas_meses',
 
           JSON.stringify(
@@ -2075,7 +1987,7 @@ function App() {
           )
         )
 
-        localStorage.setItem(
+        almacen.setItem(
           'finanzas_saldo_inicial',
 
           Number(
@@ -2083,7 +1995,7 @@ function App() {
           ) || 0
         )
 
-        localStorage.setItem(
+        almacen.setItem(
           'finanzas_metas_por_mes',
 
           JSON.stringify(
@@ -2092,7 +2004,7 @@ function App() {
           )
         )
 
-        localStorage.setItem(
+        almacen.setItem(
           'finanzas_limites_por_mes',
 
           JSON.stringify(
@@ -2101,7 +2013,7 @@ function App() {
           )
         )
 
-        localStorage.setItem(
+        almacen.setItem(
           'modoOscuro',
 
           Boolean(
@@ -2126,13 +2038,13 @@ function App() {
         if (
           mesRestaurado
         ) {
-          localStorage.setItem(
+          almacen.setItem(
             'finanzas_mes_seleccionado',
             mesRestaurado
           )
         }
 
-        localStorage.setItem(
+        almacen.setItem(
           'finanzas_ultimo_mes_real',
 
           datos.ultimoMesReal ||
@@ -3877,6 +3789,7 @@ function App() {
               <button
                 type="button"
                 className="boton-secundario boton-grande"
+                disabled={demostracion}
                 onClick={
                   seleccionarRespaldo
                 }
@@ -3891,6 +3804,7 @@ function App() {
               </button>
 
               <input
+                disabled={demostracion}
                 ref={
                   archivoRespaldoRef
                 }
@@ -3936,7 +3850,7 @@ function App() {
               </h2>
 
               <p>
-                La aplicación guarda tus datos en este navegador. Para protegerlos, descarga una copia de seguridad regularmente.
+                {demostracion ? 'Esta demostración es temporal.' : 'La aplicación guarda tus datos en este navegador. Para protegerlos, descarga una copia de seguridad regularmente.'}
               </p>
             </section>
           </>

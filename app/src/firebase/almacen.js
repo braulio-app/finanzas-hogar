@@ -1,3 +1,4 @@
+import { resumenMensual } from '../resumenMensual.js'
 import {
   collection, doc, getDocFromServer, getDocsFromServer, limit, query, runTransaction, serverTimestamp, Timestamp,
 } from 'firebase/firestore'
@@ -55,7 +56,7 @@ function preparar(copia) {
   exigir(copia?.tipo === 'finanzas-hogar-respaldo' && copia.version === 1 && copia.datos)
   const { saldoInicialBase, movimientos, meses, metasPorMes, limitesPorMes } = copia.datos
   exigir(Array.isArray(meses) && meses.length && Array.isArray(movimientos))
-  exigir(meses.length + movimientos.length <= 400)
+  exigir(meses.length + movimientos.length <= 1500)
   const calendario = new Set(meses)
   exigir(calendario.size === meses.length)
   for (const [clave, valor] of mapa(metasPorMes)) {
@@ -84,7 +85,17 @@ function preparar(copia) {
     huellas.add(huella)
     registros.set(ruta, datos)
   }
+  resumenMensual([...meses].sort(), movimientos, saldoInicialBase, true)
   return registros
+}
+
+// Limitar lecturas simultáneas sin dividir el compromiso atómico.
+async function porGrupos(filas, tarea) {
+  const resultados = []
+  for (let i = 0; i < filas.length; i += 25) {
+    resultados.push(...await Promise.all(filas.slice(i, i + 25).map(tarea)))
+  }
+  return resultados
 }
 
 function coincide(snapshot, esperado) {
@@ -168,7 +179,10 @@ export function almacenPrivado(db, usuarioActual) {
       }
       const creados = await runTransaction(db, async tx => {
         comprobar()
-        const previos = await Promise.all(filas.map(([ref]) => tx.get(ref)))
+        const previos = await porGrupos(filas, ([ref]) => {
+          comprobar()
+          return tx.get(ref)
+        })
         comprobar()
         if (previos.some(s => s.exists())) {
           if (previos.every((s, i) => coincide(s, filas[i][1]))) return 0
@@ -182,9 +196,10 @@ export function almacenPrivado(db, usuarioActual) {
         return filas.length
       })
       comprobar()
-      for (const [ruta, datos] of registros) {
+      await porGrupos([...registros], async ([ruta, datos]) => {
         if (!coincide(await leer(ruta), datos)) throw new Error('Importación sin verificar.')
-      }
+      })
+      comprobar()
       return { creados, verificados: registros.size }
     },
   }
