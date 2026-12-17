@@ -1,3 +1,4 @@
+import { setTimeout as pausa } from 'node:timers/promises'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -165,4 +166,118 @@ test('no carga copias que superen el límite o desborden un saldo mensual', asyn
   desborde.datos.saldoInicialBase = Number.MAX_SAFE_INTEGER
   await assert.rejects(a.almacen.importar(desborde, a.permiso), /precisión/)
   assert.equal(await a.almacen.leerSaldo(), null)
+})
+
+const gasto = copia.datos.movimientos[0]
+function observar(t, cliente) {
+  let sesion = cliente.uid
+  let cambiar
+  let vista
+  const almacen = almacenPrivado(cliente.db, () => sesion)
+  const cerrar = almacen.sincronizar(fn => {
+    cambiar = fn
+    return () => { cambiar = null }
+  }, datos => { vista = datos })
+  t.after(cerrar)
+  return {
+    almacen, vista: () => vista,
+    cambiar(uid) { sesion = uid; cambiar?.(uid) },
+    async esperar(estado, validar = () => true) {
+      for (let i = 0; i < 200; i++) {
+        if (vista.estado === estado && validar(vista)) return vista
+        if (vista.estado === 'error') break
+        await pausa(40)
+      }
+      assert.fail('Se esperaba ' + estado + ', último estado ' + vista.estado)
+    },
+  }
+}
+
+test('sincroniza dos dispositivos, reintentos, edición, papelera y restauración', async t => {
+  const a = cuenta()
+  const b = observar(t, cuenta(a.uid))
+  const id = randomUUID()
+  await b.esperar('sin-inicializar')
+  await assert.rejects(a.almacen.guardarMovimiento(id, gasto, 0), /saldo inicial/)
+  await a.almacen.guardarSaldo(100, 0)
+  await b.esperar('listo')
+  assert.deepEqual(await Promise.all([a, b].map(c =>
+    c.almacen.guardarMovimiento(id, gasto, 0))), [1, 1])
+  const inicial = await b.esperar('listo', v => v.movimientos.length === 1)
+  assert.equal(inicial.resumen[mes].saldoFinal, 80)
+  assert.equal(inicial.presupuestos[mes].meta, 0)
+  await a.almacen.guardarMes(mes, 30, { Agua: 40 }, 1)
+  await a.almacen.guardarSaldo(110, 1)
+  await b.esperar('listo', v => v.presupuestos[mes].meta === 30 && v.saldoInicialBase === 110)
+  const editado = { ...gasto, monto: 25 }
+  await a.almacen.guardarMovimiento(id, editado, 1)
+  await assert.rejects(b.almacen.guardarMovimiento(id, gasto, 1), /Conflicto/)
+  await b.esperar('listo', v => v.resumen[mes].saldoFinal === 85)
+  await a.almacen.guardarMovimiento(id, { ...editado, eliminado: true }, 2)
+  const borrado = await b.esperar('listo', v => v.eliminados.length === 1)
+  assert.equal(borrado.resumen[mes].saldoFinal, 110)
+  await a.almacen.guardarMovimiento(id, editado, 3)
+  await b.esperar('listo', v => v.movimientos[0]?.version === 4)
+  assert.equal((await movimientos(a)).size, 1)
+})
+
+test('sincronización tras perder conexión sin publicar caché ni duplicar', async t => {
+  const a = cuenta()
+  const segundo = cuenta(a.uid)
+  await a.almacen.importar(copia, a.permiso)
+  const b = observar(t, segundo)
+  await b.esperar('listo', v => v.movimientos.length === 2)
+  await disableNetwork(segundo.db)
+  assert.deepEqual(await b.esperar('sin-confirmar'), { estado: 'sin-confirmar' })
+  const id = randomUUID()
+  try {
+    await assert.rejects(b.almacen.guardarMovimiento(id, gasto, 0), { code: 'unavailable' })
+    await a.almacen.guardarMovimiento(id, gasto, 0)
+  } finally {
+    await enableNetwork(segundo.db)
+  }
+  await b.esperar('listo', v => v.movimientos.length === 3)
+  assert.equal(await b.almacen.guardarMovimiento(id, gasto, 0), 1)
+  assert.equal((await movimientos(a)).size, 3)
+})
+
+test('sincronización aislada por cuenta y cierre definitivo de la sesión anterior', async t => {
+  const a = cuenta()
+  const b = cuenta()
+  const id = randomUUID()
+  for (const [cliente, monto] of [[a, 10], [b, 40]]) {
+    await cliente.almacen.guardarSaldo(100, 0)
+    await cliente.almacen.guardarMovimiento(id, { ...gasto, monto }, 0)
+  }
+  const primera = observar(t, a)
+  const segunda = observar(t, b)
+  assert.equal((await primera.esperar('listo')).resumen[mes].saldoFinal, 90)
+  assert.equal((await segunda.esperar('listo')).resumen[mes].saldoFinal, 60)
+  const intruso = observar(t, { db: b.db, uid: a.uid })
+  assert.deepEqual(await intruso.esperar('error'), { estado: 'error' })
+  primera.cambiar(null)
+  assert.deepEqual(primera.vista(), { estado: 'cerrado' })
+  primera.cambiar(a.uid)
+  await assert.rejects(primera.almacen.guardarMovimiento(id, gasto, 1), /sesión/)
+  await a.almacen.guardarSaldo(200, 1)
+  assert.deepEqual(primera.vista(), { estado: 'cerrado' })
+})
+
+test('dos ediciones simultáneas en otro mes conservan una versión y avisan del conflicto', async t => {
+  const a = cuenta()
+  const b = cuenta(a.uid)
+  const lector = observar(t, b)
+  const id = randomUUID()
+  await a.almacen.guardarSaldo(100, 0)
+  await a.almacen.guardarMovimiento(id, gasto, 0)
+  await lector.esperar('listo', v => v.movimientos.length === 1)
+  const resultados = await Promise.allSettled([a, b].map(({ almacen }, i) =>
+    almacen.guardarMovimiento(id, { ...gasto, fecha: '2024-03-01', monto: 30 + i }, 1)))
+  const ganador = resultados.findIndex(r => r.status === 'fulfilled')
+  assert.notEqual(ganador, -1)
+  assert.match(resultados[1 - ganador].reason.message, /Conflicto/)
+  const final = await lector.esperar('listo', v => v.movimientos[0]?.version === 2)
+  assert.equal(final.resumen[mes].gastos, 0)
+  assert.equal(final.resumen['2024-03'].saldoFinal, 70 - ganador)
+  assert.equal((await movimientos(a)).size, 1)
 })

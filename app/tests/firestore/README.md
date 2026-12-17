@@ -29,3 +29,25 @@ La transacción incluye saldo, meses y movimientos. Después se releen los docum
 La transacción mantiene la escritura indivisible. Las lecturas se agrupan de 25 en 25. Se probó con 1499 movimientos y un mes en el emulador. Este límite experimental no garantiza el tamaño, las cuotas ni los tiempos de una operación real. Los saldos se comprueban antes de escribir.
 
 La demostración usa la aplicación principal con un almacén temporal separado por sesión. El adaptador de importación de la pantalla se puede inyectar en pruebas para simular la pérdida de confirmación. Sin adaptador, solo se carga el ejemplo en memoria. El cierre de sesión desmonta la demostración.
+
+## Sincronización experimental en el emulador
+
+Crear un almacén por sesión. Pasar a `sincronizar` una función que observe
+el UID (o null al salir) y devuelva su función de cancelación, y otro callback
+que sustituya la vista completa. Solo `listo` contiene datos. Descartar la
+vista anterior al cargar, al perder confirmación del servidor, ante un error
+y al cerrar. Al desmontar, cancelar la suscripción. Tras un cambio de cuenta
+crear un almacén nuevo, incluso si se vuelve a la cuenta inicial.
+
+Para cada movimiento nuevo generar un UUID una sola vez. Usar versión cero
+para crear y la versión leída para editar. Si falta la confirmación,
+reintentar con el mismo ID, contenido y versión de partida tras reconectar.
+No hay cola persistente de escrituras sin conexión. Ante un conflicto, leer
+la versión actual y pedir revisión antes de volver a guardar. Para borrar
+o restaurar, cambiar solo el indicador eliminado. La papelera no entra en
+los totales.
+
+Las pruebas usan clientes independientes del SDK y cuentas simuladas.
+La vista escucha todo el historial y recalcula los saldos. Antes de usarla
+en producción, evaluar el volumen de lecturas, probar la interfaz en equipos
+reales y definir cómo recuperar cambios sin confirmar al cerrar el navegador.
