@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Prototipo para emulador. Todo lo que no se permite aquí queda denegado.
+    match /usuarios/{uid}/movimientos/{id} {
+      function propietario() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+
+      function clasificacion(m) {
+        return (m.tipo == 'ingreso'
+            && m.categoria in ['Sueldo', 'Ingreso extra', 'Venta', 'Reembolso', 'Otros']
+            && !m.keys().hasAny(['metodoPago', 'etiquetaPago']))
+          || (m.tipo == 'gasto'
+            && m.categoria in ['Alimentación', 'Arriendo', 'Gastos comunes', 'Agua',
+              'Luz', 'Gas', 'Transporte', 'Salud', 'Educación', 'Compras', 'Ahorro', 'Otros']
+            && m.metodoPago in ['Efectivo', 'Débito', 'Crédito', 'Transferencia', 'Otro']
+            && m.etiquetaPago is string && m.etiquetaPago.size() <= 40
+            && !m.etiquetaPago.matches('([^0-9]*[0-9]){12}.*'));
+      }
+
+      function valido(m) {
+        let campos = ['tipo', 'categoria', 'nombre', 'monto', 'moneda', 'fecha',
+                      'version', 'creado', 'actualizado', 'eliminado'];
+        return id.matches('[a-zA-Z0-9_-]{20,64}')
+          && m.keys().hasAll(campos)
+          && m.keys().hasOnly(campos.concat(['metodoPago', 'etiquetaPago']))
+          && m.nombre is string && m.nombre.size() <= 120 && m.nombre.matches('.*\\S.*')
+          && m.moneda == 'CLP' && m.monto is int && m.monto > 0 && m.monto <= 9007199254740991
+          // Día civil a medianoche UTC, sin convertir a la zona horaria del dispositivo.
+          && m.fecha is timestamp && m.fecha == m.fecha.date()
+          && m.version is int && m.eliminado is bool
+          && m.actualizado == request.time && clasificacion(m);
+      }
+
+      allow get, list: if propietario();
+      allow create: if propietario() && valido(request.resource.data)
+        && request.resource.data.version == 1 && !request.resource.data.eliminado
+        && request.resource.data.creado == request.time;
+      allow update: if propietario() && valido(request.resource.data)
+        && request.resource.data.creado == resource.data.creado
+        && request.resource.data.version == resource.data.version + 1
+        && (!resource.data.eliminado && !request.resource.data.eliminado
+          || request.resource.data.eliminado != resource.data.eliminado
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['eliminado', 'version', 'actualizado']));
+      // Solo borrado reversible. No se permite delete.
+    }
+  }
+}
