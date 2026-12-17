@@ -22,6 +22,10 @@ export function crearSesion(entorno) {
   const auth = initializeAuth(obtenerAplicacion(entorno), {
     persistence: inMemoryPersistence,
   })
+  return sesionGoogle(auth)
+}
+
+export function sesionGoogle(auth) {
   const proveedor = new GoogleAuthProvider()
   proveedor.setCustomParameters({ prompt: 'select_account' })
 

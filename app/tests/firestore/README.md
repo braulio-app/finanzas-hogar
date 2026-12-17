@@ -62,3 +62,24 @@ pestaña. Salir y elegir B para comprobar la separación. Los saldos esperados
 suponen un emulador vacío. Las cuentas son ficticias y compartidas dentro del
 emulador. Salir mantiene los ejemplos en el emulador. La prueba se excluye
 de la compilación de producción. No exponer el puerto del emulador.
+
+## Integración local de Authentication y Firestore
+
+Desde app, ejecutar la suite completa con ambos emuladores y el proyecto ficticio.
+
+```sh
+firebase emulators:exec --config tests/firestore/firebase.json --only auth,firestore --project demo-finanzas-hogar "node --test tests/*.mjs tests/firestore/*.mjs tests/integracion/*.mjs"
+```
+
+Para probar a mano, sustituir `emulators:exec` por `emulators:start` y omitir
+el comando de Node. Mantener privados los puertos 9099 y 8787. En otra
+terminal iniciar Vite y abrir `/prueba` en localhost. Elegir «Probar
+autenticación local» y «Simular Google A». Crear el saldo y registrar el
+gasto. Salir, entrar como B y comprobar que el gasto de A no aparece.
+Volver a A para verificar el saldo. Recargar debe terminar la sesión.
+
+El emulador de Authentication acepta credenciales ficticias sin firma y
+emite la identidad que usa Firestore. Solo se prueba el proveedor simulado,
+sin abrir Google ni pedir credenciales reales. Las cuentas A y B del acceso
+directo siguen usando tokens simulados de Firestore y son independientes
+de las dos cuentas de Authentication.

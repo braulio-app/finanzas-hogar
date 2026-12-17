@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { initializeApp, deleteApp } from 'firebase/app'
 import { connectFirestoreEmulator, initializeFirestore, terminate } from 'firebase/firestore'
 import { almacenPrivado } from '../firebase/almacen.js'
+import { crearEmuladores } from '../firebase/emuladores.js'
 import './Acceso.css'
 
 const pesos = valor => valor.toLocaleString('es-CL') + ' CLP'
@@ -9,7 +10,7 @@ const gasto = {
   nombre: 'Agua de ejemplo', fecha: '2026-01-10', tipo: 'gasto', categoria: 'Agua', monto: 1200,
 }
 
-function Cuenta({ uid, salir }) {
+function Cuenta({ uid, salir, emuladores }) {
   const cliente = useRef(null)
   const [vista, mostrar] = useState({ estado: 'cargando' })
   const [ocupado, ocupar] = useState(false)
@@ -21,6 +22,21 @@ function Cuenta({ uid, salir }) {
     let cerrar
     queueMicrotask(() => {
       if (cancelado) return
+      if (emuladores) {
+        try {
+          const enlace = emuladores.vincular(uid, datos => {
+            if (!cancelado) mostrar(datos)
+          })
+          cliente.current = enlace.almacen
+          cerrar = () => {
+            cliente.current = null
+            enlace.detener()
+          }
+        } catch {
+          mostrar({ estado: 'error' })
+        }
+        return
+      }
       const app = initializeApp({ projectId: 'demo-finanzas-hogar' }, crypto.randomUUID())
       const db = initializeFirestore(app, {})
       connectFirestoreEmulator(db, '127.0.0.1', 8787, {
@@ -46,7 +62,7 @@ function Cuenta({ uid, salir }) {
       cancelado = true
       cerrar?.()
     }
-  }, [uid])
+  }, [uid, emuladores])
 
   async function ejecutar(accion) {
     if (ocupado || !cliente.current) return
@@ -69,7 +85,7 @@ function Cuenta({ uid, salir }) {
   const listo = vista.estado === 'listo'
   const inicial = vista.estado === 'sin-inicializar'
   return <>
-    <h2>Cuenta {uid.slice(-1)}</h2>
+    <h2>{emuladores ? 'Sesión de prueba' : 'Cuenta ' + uid.slice(-1)}</h2>
     {inicial && <button disabled={bloqueado} onClick={() => ejecutar(a => a.guardarSaldo(10000, 0))}>
       Crear saldo ficticio de 10.000 CLP
     </button>}
@@ -98,17 +114,55 @@ function Cuenta({ uid, salir }) {
   </>
 }
 
+function PruebaGoogle({ emuladores }) {
+  const [uid, elegir] = useState(undefined)
+  const [pendiente, esperar] = useState(false)
+  const [error, avisar] = useState('')
+  useEffect(() => emuladores.observar(elegir), [emuladores])
+
+  async function cambiar(letra) {
+    if (pendiente) return
+    esperar(true)
+    avisar('')
+    try {
+      if (uid) await emuladores.cerrar()
+      else await emuladores.simularGoogle('google-' + letra)
+    } catch {
+      avisar('No se pudo confirmar la sesión. Comprueba el emulador de autenticación.')
+    } finally {
+      esperar(false)
+    }
+  }
+
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {pendiente || uid === undefined ? <p role="status">Verificando sesión…</p> :
+      uid ? <Cuenta key={uid} uid={uid} salir={cambiar} emuladores={emuladores} /> :
+        ['A', 'B'].map(letra => <button key={letra} onClick={() => cambiar(letra)}>
+          Simular Google {letra}
+        </button>)}
+  </>
+}
+
+let entornoLocal
+
 export default function Prueba() {
   const [uid, elegir] = useState(null)
+  const [entorno, activar] = useState(null)
+  function probarGoogle() {
+    entornoLocal ??= crearEmuladores()
+    activar(entornoLocal)
+  }
   return <main className="acceso">
     <section>
       <img className="acceso-logo" src="/pwa-192x192.png" alt="" />
       <h1>Prueba de sincronización</h1>
       <p>Solo datos ficticios · Emulador local</p>
-      {uid ? <Cuenta key={uid} uid={uid} salir={() => elegir(null)} /> :
+      {entorno ? <PruebaGoogle emuladores={entorno} /> : uid ? <Cuenta key={uid} uid={uid} salir={() => elegir(null)} /> :
         ['A', 'B'].map(letra => <button key={letra} onClick={() => elegir('prueba-' + letra)}>
           Cuenta {letra}
         </button>)}
+      {!entorno && !uid && <button onClick={probarGoogle}>Probar autenticación local</button>}
       <small>Abre esta página en dos pestañas y elige la misma cuenta para ver los cambios. Las cuentas de prueba son compartidas.</small>
     </section>
   </main>
