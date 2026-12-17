@@ -2,12 +2,62 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Prototipo para emulador. Todo lo que no se permite aquí queda denegado.
-    match /usuarios/{uid}/movimientos/{id} {
-      function propietario() {
-        return request.auth != null && request.auth.uid == uid
-          && request.auth.token.firebase.sign_in_provider == 'google.com';
-      }
+    function propietario(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
 
+    function importe(n) {
+      return n is int && n >= 0 && n <= 9007199254740991;
+    }
+
+    function limitesValidos(l) {
+      return l is map && l.keys().hasOnly(['Alimentación', 'Arriendo', 'Gastos comunes', 'Agua', 'Luz', 'Gas', 'Transporte', 'Salud', 'Educación', 'Compras', 'Ahorro', 'Otros'])
+        && importe(l.get('Alimentación', 0))
+        && importe(l.get('Arriendo', 0))
+        && importe(l.get('Gastos comunes', 0))
+        && importe(l.get('Agua', 0))
+        && importe(l.get('Luz', 0))
+        && importe(l.get('Gas', 0))
+        && importe(l.get('Transporte', 0))
+        && importe(l.get('Salud', 0))
+        && importe(l.get('Educación', 0))
+        && importe(l.get('Compras', 0))
+        && importe(l.get('Ahorro', 0))
+        && importe(l.get('Otros', 0));
+    }
+
+    function planValido(mes, p) {
+      return mes.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+        && p.keys().hasOnly(['meta', 'limites', 'version', 'actualizado'])
+        && importe(p.meta) && limitesValidos(p.limites);
+    }
+
+    function cambioValido(p, version) {
+      return p.version is int && p.version == version && p.actualizado == request.time;
+    }
+
+    match /usuarios/{uid}/meses/{mes} {
+      allow get, list: if propietario(uid);
+      allow create: if propietario(uid) && planValido(mes, request.resource.data)
+        && cambioValido(request.resource.data, 1);
+      allow update: if propietario(uid) && planValido(mes, request.resource.data)
+        && cambioValido(request.resource.data, resource.data.version + 1);
+    }
+
+    match /usuarios/{uid}/configuracion/financiera {
+      function saldoValido(p) {
+        return p.keys().hasOnly(['saldoInicialBase', 'moneda', 'version', 'actualizado'])
+          && p.moneda == 'CLP' && importe(p.saldoInicialBase);
+      }
+      allow get: if propietario(uid);
+      allow create: if propietario(uid) && saldoValido(request.resource.data)
+        && cambioValido(request.resource.data, 1);
+      allow update: if propietario(uid) && saldoValido(request.resource.data)
+        && cambioValido(request.resource.data, resource.data.version + 1);
+    }
+
+    match /usuarios/{uid}/movimientos/{id} {
       function clasificacion(m) {
         return (m.tipo == 'ingreso'
             && m.categoria in ['Sueldo', 'Ingreso extra', 'Venta', 'Reembolso', 'Otros']
@@ -34,11 +84,11 @@ service cloud.firestore {
           && m.actualizado == request.time && clasificacion(m);
       }
 
-      allow get, list: if propietario();
-      allow create: if propietario() && valido(request.resource.data)
+      allow get, list: if propietario(uid);
+      allow create: if propietario(uid) && valido(request.resource.data)
         && request.resource.data.version == 1 && !request.resource.data.eliminado
         && request.resource.data.creado == request.time;
-      allow update: if propietario() && valido(request.resource.data)
+      allow update: if propietario(uid) && valido(request.resource.data)
         && request.resource.data.creado == resource.data.creado
         && request.resource.data.version == resource.data.version + 1
         && (!resource.data.eliminado && !request.resource.data.eliminado
