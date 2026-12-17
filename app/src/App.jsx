@@ -95,6 +95,18 @@ function moverMes(mes, cantidad) {
   ).padStart(2, '0')}`
 }
 
+function crearSegmentos(categorias) {
+  let inicio = 0
+  const segmentos = []
+  for (const { porcentajeExacto } of categorias) {
+    const final = inicio + porcentajeExacto
+    const color = coloresGrafico[segmentos.length % coloresGrafico.length]
+    segmentos.push(`${color} ${inicio}% ${final}%`)
+    inicio = final
+  }
+  return segmentos
+}
+
 function ordenarMeses(lista) {
   return [
     ...new Set(
@@ -260,20 +272,21 @@ function descargarArchivo(
 // Presentación animada: no modifica saldos ni movimientos.
 function DineroAnimado({ valor, formatoDinero }) {
   const numero = Number(valor) || 0
-  const [mostrado, setMostrado] = useState(numero)
+  const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  if (reducido || document.visibilityState === 'hidden') {
+    return <span>{formatoDinero(numero)}</span>
+  }
+  return <Contador key={numero} numero={numero} formatoDinero={formatoDinero} />
+}
+
+function Contador({ numero, formatoDinero }) {
+  const [mostrado, setMostrado] = useState(0)
 
   useEffect(() => {
-    const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (reducido || document.visibilityState === 'hidden') {
-      setMostrado(numero)
-      return undefined
-    }
-
     let animacion = 0
     let inicio = null
     const duracion = 650
     // Se anima solo el texto visible; el dato financiero original permanece intacto.
-    setMostrado(0)
     const avanzar = (tiempo) => {
       if (inicio === null) inicio = tiempo
       const progreso = Math.min((tiempo - inicio) / duracion, 1)
@@ -461,7 +474,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
     )
 
   const [
-    mesSeleccionado,
+    mesElegido,
     setMesSeleccionado,
   ] = useState(() => {
     const guardado =
@@ -489,6 +502,10 @@ function App({ almacen = window.localStorage, demostracion = false }) {
       ).at(-1) || ''
     )
   })
+
+  const mesSeleccionado = mesesOrdenados.includes(mesElegido)
+    ? mesElegido
+    : mesesOrdenados.at(-1) || ''
 
   const [
     seccion,
@@ -694,14 +711,6 @@ function App({ almacen = window.localStorage, demostracion = false }) {
   }, [almacen, saldoInicialBase])
 
   useEffect(() => {
-    setSaldoInicialEdicion(
-      String(
-        saldoInicialBase
-      )
-    )
-  }, [almacen, saldoInicialBase])
-
-  useEffect(() => {
     if (
       mesSeleccionado
     ) {
@@ -752,41 +761,6 @@ function App({ almacen = window.localStorage, demostracion = false }) {
         temporizador
       )
   }, [ultimoEliminado])
-
-  useEffect(() => {
-    if (
-      mesesOrdenados.length >
-        0 &&
-      !mesesOrdenados.includes(
-        mesSeleccionado
-      )
-    ) {
-      setMesSeleccionado(
-        mesesOrdenados.at(
-          -1
-        )
-      )
-    }
-  }, [
-    mesesOrdenados,
-    mesSeleccionado,
-  ])
-
-  useEffect(() => {
-    if (
-      mesSeleccionado &&
-      editandoId === null
-    ) {
-      setFecha(
-        fechaParaMes(
-          mesSeleccionado
-        )
-      )
-    }
-  }, [
-    mesSeleccionado,
-    editandoId,
-  ])
 
   const datosMeses = useMemo(
     () => resumenMensual(mesesOrdenados, movimientos, saldoInicialBase),
@@ -925,28 +899,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
     gastosPorCategoria[0] ||
     null
 
-  let acumuladoGrafico = 0
-
-  const segmentosGrafico =
-    gastosPorCategoria.map(
-      (item, indice) => {
-        const inicio =
-          acumuladoGrafico
-
-        acumuladoGrafico +=
-          item.porcentajeExacto
-
-        const final =
-          acumuladoGrafico
-
-        return `${
-          coloresGrafico[
-            indice %
-              coloresGrafico.length
-          ]
-        } ${inicio}% ${final}%`
-      }
-    )
+  const segmentosGrafico = crearSegmentos(gastosPorCategoria)
 
   const fondoGrafico =
     segmentosGrafico.length >
@@ -1114,25 +1067,6 @@ function App({ almacen = window.localStorage, demostracion = false }) {
     return `${dia}/${mes}/${anio}`
   }
 
-  const obtenerSaldoHasta = (
-    mesObjetivo
-  ) => {
-    const disponibles =
-      mesesOrdenados.filter(
-        (mes) =>
-          mes <=
-          mesObjetivo
-      )
-
-    const ultimo =
-      disponibles.at(-1)
-
-    return ultimo
-      ? datosMeses[ultimo]
-          ?.saldoFinal || 0
-      : saldoInicialBase
-  }
-
   useEffect(() => {
     if (
       mesesOrdenados.length ===
@@ -1179,9 +1113,8 @@ function App({ almacen = window.localStorage, demostracion = false }) {
             mesReal >
             ultimoRegistrado
           ) {
-            setMesSeleccionado(
-              mesReal
-            )
+            setMesSeleccionado(mesReal)
+            if (editandoId === null) setFecha(fechaParaMes(mesReal))
 
             setSeccion(
               'inicio'
@@ -1201,10 +1134,8 @@ function App({ almacen = window.localStorage, demostracion = false }) {
               -1
             )
 
-          const saldoAnterior =
-            obtenerSaldoHasta(
-              anteriorReal
-            )
+          const ultimo = mesesOrdenados.filter(mes => mes <= anteriorReal).at(-1)
+          const saldoAnterior = ultimo ? datosMeses[ultimo].saldoFinal : saldoInicialBase
 
           setNotificacionMes({
             mesNuevo:
@@ -1222,9 +1153,8 @@ function App({ almacen = window.localStorage, demostracion = false }) {
               ),
           })
 
-          setMesSeleccionado(
-            mesReal
-          )
+          setMesSeleccionado(mesReal)
+          if (editandoId === null) setFecha(fechaParaMes(mesReal))
 
           setSeccion(
             'inicio'
@@ -1253,6 +1183,7 @@ function App({ almacen = window.localStorage, demostracion = false }) {
     almacen,
     mesesOrdenados,
     datosMeses,
+    editandoId,
     saldoInicialBase,
   ])
 
@@ -1316,11 +1247,8 @@ function App({ almacen = window.localStorage, demostracion = false }) {
       mesInicio,
     ])
 
-    setSaldoInicialBase(
-      Number(
-        dineroInicio
-      )
-    )
+    setSaldoInicialBase(Number(dineroInicio))
+    setSaldoInicialEdicion(String(Number(dineroInicio)))
 
     setMesSeleccionado(
       mesInicio
@@ -1401,9 +1329,8 @@ function App({ almacen = window.localStorage, demostracion = false }) {
   const cambiarMes = (
     mes
   ) => {
-    setMesSeleccionado(
-      mes
-    )
+    setMesSeleccionado(mes)
+    setFecha(fechaParaMes(mes))
 
     setEditandoId(
       null
@@ -1836,9 +1763,8 @@ function App({ almacen = window.localStorage, demostracion = false }) {
         return
       }
 
-      setSaldoInicialBase(
-        nuevoSaldo
-      )
+      setSaldoInicialBase(nuevoSaldo)
+      setSaldoInicialEdicion(String(nuevoSaldo))
       setMostrarEditorSaldo(false)
 
       alert(

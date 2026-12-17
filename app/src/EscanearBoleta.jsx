@@ -23,7 +23,7 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
   const [imagen, setImagen] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [subiendoImagen, setSubiendoImagen] = useState(false)
-  const ultimoArchivoRef = useRef(null)
+  const [ultimoArchivo, setUltimoArchivo] = useState(null)
   const [comercio, setComercio] = useState('')
   const [fecha, setFecha] = useState('')
   const [total, setTotal] = useState('')
@@ -229,7 +229,7 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
 
   async function procesarArchivo(archivo) {
     if (!archivo || subiendoImagen) return
-    ultimoArchivoRef.current = archivo
+    setUltimoArchivo(archivo)
     setSubiendoImagen(true)
     setMensaje('')
     const cargaId = ++lecturaIdRef.current
@@ -240,7 +240,7 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
       imagenParaOCRRef.current = fotoLista
       setImagen(URL.createObjectURL(fotoLista))
       setModo('revision')
-      ultimoArchivoRef.current = null
+      setUltimoArchivo(null)
       void leerImagen(fotoLista)
     } catch (error) {
       if (cargaId === lecturaIdRef.current) {
@@ -265,7 +265,7 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
     detenerCamara()
     setImagen('')
     imagenParaOCRRef.current = null
-    ultimoArchivoRef.current = null
+    setUltimoArchivo(null)
     setModo('elegir')
     setMensaje('')
     setAvisos(AVISOS_VACIOS)
@@ -384,8 +384,8 @@ export default function EscanearBoleta({ onConfirmar, onCerrar, mesSeleccionado 
             </label>
           </div>
           {subiendoImagen && <p className="fdh-privacidad" role="status" aria-live="polite">Preparando foto…</p>}
-          {mensaje && ultimoArchivoRef.current && !subiendoImagen && (
-            <button type="button" className="fdh-enlace" onClick={() => void procesarArchivo(ultimoArchivoRef.current)}>
+          {mensaje && ultimoArchivo && !subiendoImagen && (
+            <button type="button" className="fdh-enlace" onClick={() => void procesarArchivo(ultimoArchivo)}>
               Reintentar con esta foto
             </button>
           )}

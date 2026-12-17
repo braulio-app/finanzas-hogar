@@ -147,7 +147,7 @@ export async function prepararFotoParaEscaneo(archivo) {
   let imagen
   try {
     try { imagen = await abrirFotoNativa(fuente) }
-    catch (error) {
+    catch {
       if (revision.formato === 'heic') imagen = await convertirHeic(fuente)
       else throw fotoError(
         'No se pudo abrir esta fotografía en el teléfono. Prueba otra o toma una foto nueva.',
