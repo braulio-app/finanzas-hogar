@@ -51,3 +51,14 @@ Las pruebas usan clientes independientes del SDK y cuentas simuladas.
 La vista escucha todo el historial y recalcula los saldos. Antes de usarla
 en producción, evaluar el volumen de lecturas, probar la interfaz en equipos
 reales y definir cómo recuperar cambios sin confirmar al cerrar el navegador.
+
+## Prueba visual local
+
+Con el emulador de este proyecto de demostración en 127.0.0.1, puerto 8787,
+ejecutar `npm run dev` desde app y abrir `/prueba` en localhost en dos pestañas.
+Elegir A en ambas, crear el saldo de ejemplo y añadir un gasto. Verificar que
+ambas muestran 8.800 CLP. Moverlo a la papelera y restaurarlo desde la otra
+pestaña. Salir y elegir B para comprobar la separación. Los saldos esperados
+suponen un emulador vacío. Las cuentas son ficticias y compartidas dentro del
+emulador. Salir mantiene los ejemplos en el emulador. La prueba se excluye
+de la compilación de producción. No exponer el puerto del emulador.
