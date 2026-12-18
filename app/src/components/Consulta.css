@@ -1,0 +1,18 @@
+.editor-prueba {
+  width: min(400px, 92vw);
+  margin: auto;
+  border: 0;
+  border-radius: 20px;
+  padding: 24px;
+  color: #14392c;
+  background: white;
+}
+.editor-prueba::backdrop { background: #092f2580; }
+.editor-prueba fieldset { border: 0; padding: 0; min-width: 0; }
+.editor-prueba label { display: grid; gap: 6px; margin: 14px 0; }
+.editor-prueba :is(input, select, button) { width: 100%; min-height: 44px; font-size: 16px; }
+.editor-prueba button { margin-top: 10px; }
+.editor-prueba [role=alert] { color: #932719; }
+.controles-prueba { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.controles-prueba button { border: 1px solid #bed7ca; border-radius: 12px; background: #f5fcf8; color: #14513f; padding: 10px; }
+.papelera-prueba { background: white; color: #14392c; }

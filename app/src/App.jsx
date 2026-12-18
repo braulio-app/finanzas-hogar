@@ -311,7 +311,7 @@ function saludoDelDia() {
   return hora < 12 ? '¡Buen día!' : hora < 20 ? '¡Buenas tardes!' : '¡Buenas noches!'
 }
 
-function App({ almacen = window.localStorage, demostracion = false, soloConsulta = false }) {
+function App({ almacen = window.localStorage, demostracion = false, soloConsulta = false, panelPrueba }) {
   const [
     modoOscuro,
     setModoOscuro,
@@ -2522,6 +2522,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
                 </div>
               </section>
 
+              {panelPrueba?.acciones}
               {!soloConsulta && <>
               <div className="acciones-v2" aria-label="Registrar movimientos">
                 <button className="registrar-gasto-v2" type="button" onClick={() => irARegistrar('gasto')}>
@@ -2794,6 +2795,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
                               )}
                               {movimiento.tipo === 'gasto' && (<> · {descripcionPago(movimiento)}</>)}
                             </span>
+                            {panelPrueba?.controles(movimiento)}
                           </div>
 
                           <strong

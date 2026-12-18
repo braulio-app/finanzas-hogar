@@ -74,3 +74,43 @@ test('migración consentida conserva saldos, presupuesto y copia al repetir y ca
   assert.equal(await segunda.almacen.leerSaldo(), null)
   await cerrar()
 })
+
+test('dos sesiones de la misma identidad conservan el saldo al editar, eliminar y restaurar', { timeout: 30000 }, async t => {
+  const identidad = randomUUID()
+  async function abrir() {
+    const entorno = crearEmuladores()
+    t.after(() => deleteApp(entorno.app))
+    const uid = await entorno.simularGoogle(identidad)
+    let vista
+    const enlace = entorno.vincular(uid, cambio => { vista = cambio })
+    t.after(enlace.detener)
+    return {
+      uid, almacen: enlace.almacen,
+      async esperarSaldo(total) {
+        await t.waitFor(() => assert.equal(vista?.resumen?.['2026-01']?.saldoFinal, total))
+        return JSON.parse(memoriaConfirmada(vista).getItem('movimientos'))
+      },
+    }
+  }
+
+  const a = await abrir()
+  await a.almacen.importar(ejemplo(new Date(2026, 0, 1)), { uid: a.uid, aceptado: true })
+  const b = await abrir()
+  assert.equal(a.uid, b.uid)
+  await b.esperarSaldo(48000)
+  const id = randomUUID()
+  const gasto = { tipo: 'gasto', categoria: 'Luz', nombre: 'Luz de ejemplo', monto: 2000, fecha: '2026-01-10' }
+  await a.almacen.guardarMovimiento(id, gasto, 0)
+  const anterior = (await b.esperarSaldo(46000)).find(m => m.id === id)
+  await a.almacen.guardarMovimiento(id, { ...gasto, monto: 3000 }, 1)
+  const editado = (await b.esperarSaldo(45000)).find(m => m.id === id)
+  await assert.rejects(b.almacen.guardarMovimiento(id, { ...anterior, monto: 4000 }, anterior.version), /Conflicto/)
+  await b.almacen.guardarMovimiento(id, { ...editado, eliminado: true }, editado.version)
+  assert.equal((await a.esperarSaldo(48000)).length, 2)
+  await a.almacen.guardarMovimiento(id, { ...editado, eliminado: false }, 3)
+  assert.equal((await b.esperarSaldo(45000)).length, 3)
+  await b.almacen.guardarMovimiento(randomUUID(), {
+    tipo: 'ingreso', categoria: 'Sueldo', nombre: 'Sueldo de ejemplo', monto: 5000, fecha: '2026-01-11',
+  }, 0)
+  assert.equal((await a.esperarSaldo(50000)).length, 4)
+})

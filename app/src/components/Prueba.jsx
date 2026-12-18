@@ -101,12 +101,15 @@ function Cuenta({ uid, salir, emuladores }) {
   const bloqueado = ocupado || Boolean(pendiente)
   const listo = vista.estado === 'listo'
   const inicial = vista.estado === 'sin-inicializar'
-  if (consulta && listo && vista.resumen[meses[0]]) return <>
-    <aside className="aviso-demo">Emulador · Solo consulta · Datos ficticios
+  if (consulta && (listo || vista.estado === 'sin-confirmar')) return <>
+    <aside className="aviso-demo">Emulador · Usa solo datos ficticios
       <button onClick={() => abrir(false)}>Volver a la prueba</button>
       <button onClick={salir}>Salir de la prueba</button>
     </aside>
-    <Consulta key={vista.revision} vista={vista} />
+    <Consulta vista={vista} guardar={movimiento => {
+      if (!cliente.current) throw new Error('La sesión ha cambiado.')
+      return cliente.current.guardarMovimiento(movimiento.id, movimiento, movimiento.version)
+    }} />
   </>
 
   return <Marco>

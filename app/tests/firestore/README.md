@@ -93,7 +93,14 @@ En otra pestaña con la misma identidad simulada, añadir un gasto de 1.200 CLP.
 El panel debe actualizarse a 46.800 CLP. Salir y comprobar que otra cuenta
 no muestra esos movimientos.
 
-Este ensayo solo admite la copia ficticia incorporada. El panel usa una
-copia en memoria de la vista confirmada, en modo de consulta. Las operaciones
-se hacen desde los controles del emulador. No se importa el almacenamiento
-del navegador, no se aceptan archivos personales y no se publica ninguna regla.
+El panel usa una copia en memoria de la vista confirmada. Los controles de
+registro, edición, papelera y restauración escriben en el emulador mediante
+el UID de la sesión. Solo se admiten datos ficticios, categorías predefinidas,
+fechas de enero de 2026 y montos de 1 a 100.000.000 CLP. No se importa el
+almacenamiento del navegador ni se aceptan archivos personales.
+
+Para comprobar conflictos, abrir el mismo gasto en dos pestañas y guardar
+montos distintos. La segunda debe avisar del conflicto y conservar el primer
+cambio. Al eliminar y restaurar, comprobar el saldo en ambas pestañas.
+Si falta confirmación, reintentar desde el mismo formulario para conservar
+el identificador. El borrador se pierde al cerrar la pestaña o la sesión.
