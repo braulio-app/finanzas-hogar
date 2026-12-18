@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { deleteApp } from 'firebase/app'
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore'
+import { doc, getDocFromServer, getFirestore, runTransaction } from 'firebase/firestore'
 import { crearEmuladores } from '../../src/firebase/emuladores.js'
 import { ejemplo, memoriaConfirmada } from '../../src/demostracion.js'
 import { resumenMensual } from '../../src/resumenMensual.js'
@@ -18,7 +18,7 @@ test('Auth entrega el UID a Firestore y el cierre invalida el acceso anterior', 
   const enlace = vincular(uid, datos => { vista = datos })
   const ref = doc(getFirestore(app), 'usuarios', uid, 'configuracion', 'financiera')
   await enlace.almacen.guardarSaldo(10000, 0)
-  await t.waitFor(() => assert.ok(vista?.estado === 'listo'))
+  await t.waitFor(() => assert.equal(vista?.estado, 'listo'), { timeout: 5000 })
   assert.equal(vista.saldoInicialBase, 10000)
   await cerrar()
   await t.waitFor(() => assert.ok(vista.estado === 'cerrado'))
@@ -33,7 +33,12 @@ test('Auth entrega el UID a Firestore y el cierre invalida el acceso anterior', 
   await cerrar()
   assert.equal(await simularGoogle(identidad), uid)
   await assert.rejects(enlace.almacen.guardarSaldo(0, 1), /sesión/)
-  assert.equal((await getDocFromServer(ref)).data().saldoInicialBase, 10000)
+  const regreso = vincular(uid, datos => { vista = datos })
+  await t.waitFor(() => assert.equal(vista?.estado, 'listo'), { timeout: 5000 })
+  assert.equal(vista.saldoInicialBase, 10000)
+  assert.deepEqual(await regreso.almacen.leerSaldo(), { saldoInicialBase: 10000, version: 1 })
+  const confirmado = await runTransaction(getFirestore(app), tx => tx.get(ref))
+  assert.equal(confirmado.data().saldoInicialBase, 10000)
   await cerrar()
 })
 
@@ -149,4 +154,35 @@ test('el presupuesto se sincroniza por mes y cuenta sin afectar el saldo ni los 
   assert.equal(await a.almacen.leerMes('2026-02'), null)
   const otra = await abrir(randomUUID())
   assert.equal(await otra.almacen.leerMes('2026-01'), null)
+})
+
+test('arrastra el déficit de diciembre, conserva enero vacío y recalcula febrero tras editar diciembre', { timeout: 30000 }, async t => {
+  const identidad = randomUUID()
+  const a = crearEmuladores()
+  const b = crearEmuladores()
+  t.after(() => Promise.all([deleteApp(a.app), deleteApp(b.app)]))
+  const uid = await a.simularGoogle(identidad)
+  assert.equal(await b.simularGoogle(identidad), uid)
+  const origen = a.vincular(uid, () => {})
+  const cliente = origen.almacen
+  await cliente.importar(ejemplo(new Date(2025, 11, 1)), { uid, aceptado: true })
+  await cliente.guardarMes('2026-01', 2000, { Agua: 3000 }, 0)
+  await cliente.guardarMes('2026-02', 0, {}, 0)
+  let vista
+  const receptor = b.vincular(uid, datos => { vista = datos })
+  t.after(origen.detener)
+  t.after(receptor.detener)
+  const cierre = total => t.waitFor(() => assert.equal(vista?.resumen?.['2026-02']?.saldoFinal, total))
+  await cierre(48000)
+  const id = randomUUID()
+  const gasto = { fecha: '2025-12-31', monto: 60000, nombre: 'Ejemplo', categoria: 'Luz', tipo: 'gasto' }
+  await cliente.guardarMovimiento(id, gasto, 0)
+  await cierre(-12000)
+  assert.equal(vista.resumen['2026-01'].saldoInicial, -12000)
+  assert.equal(vista.resumen['2026-01'].gastos, 0)
+  await cliente.guardarMovimiento(id, { ...gasto, monto: 43000 }, 1)
+  await cierre(5000)
+  assert.equal(vista.resumen['2026-02'].saldoInicial, 5000)
+  assert.deepEqual(vista.presupuestos['2026-01'], { meta: 2000, limites: { Agua: 3000 }, version: 1 })
+  assert.deepEqual(vista.presupuestos['2026-02'].limites, {})
 })

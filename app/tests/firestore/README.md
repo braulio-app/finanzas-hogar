@@ -96,7 +96,7 @@ no muestra esos movimientos.
 El panel usa una copia en memoria de la vista confirmada. Los controles de
 registro, edición, papelera y restauración escriben en el emulador mediante
 el UID de la sesión. Solo se admiten datos ficticios, categorías predefinidas,
-fechas de enero de 2026 y montos de 1 a 100.000.000 CLP. No se importa el
+fechas del mes seleccionado y montos de 1 a 100.000.000 CLP. No se importa el
 almacenamiento del navegador ni se aceptan archivos personales.
 
 Para comprobar conflictos, abrir el mismo gasto en dos pestañas y guardar
@@ -115,3 +115,15 @@ en Agua y un presupuesto de 15.000 CLP, que suma solo los límites definidos.
 La segunda pestaña debe rechazar un cambio distinto basado en la versión
 anterior. Cerrar y abrir el editor de nuevo. Vaciar Agua y poner la meta a
 cero debe conservar Luz. En todo momento el saldo debe seguir en 48.000 CLP.
+
+### Arrastre entre meses
+
+El ejemplo comienza en enero de 2026. Desde el último mes, crear febrero y
+marzo con el botón del panel. El calendario de prueba permite diez años.
+Cada mes nuevo comienza sin metas ni límites y recibe el saldo final del
+anterior. No se crea un movimiento de ingreso para trasladar el saldo.
+
+Dejar una pestaña viendo marzo y otra en febrero. Con un cierre de enero
+de 48.000 CLP, registrar 60.000 CLP de gasto en febrero. Marzo debe mostrar
+un déficit de 12.000 CLP. Al añadir un ingreso de 15.000 CLP en enero, marzo
+debe mostrar 3.000 CLP. Comprobar que la selección de cada pestaña se conserva.

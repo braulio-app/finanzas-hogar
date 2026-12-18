@@ -136,13 +136,13 @@ function Cuenta({ uid, salir, emuladores }) {
       ? 'No se pudo leer la cuenta. Sal y vuelve a entrar.'
       : 'Esperando confirmación del emulador…'}</p>}
     {listo && <>
-      <p role="status">Saldo sincronizado · {pesos(vista.resumen['2026-01']?.saldoFinal ?? vista.saldoInicialBase)}</p>
+      <p role="status">Saldo sincronizado de enero de 2026 · {pesos(vista.resumen['2026-01']?.saldoFinal ?? vista.saldoInicialBase)}</p>
       {emuladores && vista.resumen[meses[0]] &&
         <button disabled={bloqueado} onClick={() => abrir(true)}>Ver panel sincronizado</button>}
       <button disabled={bloqueado} onClick={() => {
         const id = crypto.randomUUID()
         ejecutar(a => a.guardarMovimiento(id, gasto, 0))
-      }}>Añadir gasto de 1.200 CLP</button>
+      }}>Añadir gasto de 1.200 CLP en enero</button>
       {[...vista.movimientos, ...vista.eliminados].map(m =>
         <div key={m.id} style={{ marginTop: 16 }}>
           <strong>{m.eliminado && 'Papelera · '}{m.nombre} · {pesos(m.monto)}</strong>

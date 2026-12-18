@@ -1,3 +1,5 @@
+import { moverMes, ultimoDiaDelMes } from './calendario.js'
+import { aplicarRestauracion, prepararRestauracion, celdaCSV } from './respaldo.js'
 import { resumenMensual } from './resumenMensual.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
@@ -78,21 +80,6 @@ function fechaLocal() {
 
 function mesActualReal() {
   return fechaLocal().slice(0, 7)
-}
-
-function moverMes(mes, cantidad) {
-  const [anio, numeroMes] =
-    mes.split('-').map(Number)
-
-  const fecha = new Date(
-    anio,
-    numeroMes - 1 + cantidad,
-    1
-  )
-
-  return `${fecha.getFullYear()}-${String(
-    fecha.getMonth() + 1
-  ).padStart(2, '0')}`
 }
 
 function crearSegmentos(categorias) {
@@ -192,21 +179,6 @@ function generarCalendario(
   )
 }
 
-function ultimoDiaDelMes(mes) {
-  const [anio, numeroMes] =
-    mes.split('-').map(Number)
-
-  const dia = new Date(
-    anio,
-    numeroMes,
-    0
-  ).getDate()
-
-  return `${mes}-${String(
-    dia
-  ).padStart(2, '0')}`
-}
-
 function fechaParaMes(mes) {
   const hoy = fechaLocal()
 
@@ -270,11 +242,11 @@ function descargarArchivo(
 }
 
 // Presentación animada: no modifica saldos ni movimientos.
-function DineroAnimado({ valor, formatoDinero }) {
+function DineroAnimado({ valor, formatoDinero, inmediato }) {
   const numero = Number(valor) || 0
   const reducido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (reducido || document.visibilityState === 'hidden') {
-    return <span>{formatoDinero(numero)}</span>
+  if (inmediato || reducido || document.visibilityState === 'hidden') {
+    return <span aria-label={formatoDinero(numero)}>{formatoDinero(numero)}</span>
   }
   return <Contador key={numero} numero={numero} formatoDinero={formatoDinero} />
 }
@@ -503,8 +475,9 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
     )
   })
 
-  const mesSeleccionado = mesesOrdenados.includes(mesElegido)
-    ? mesElegido
+  const elegido = panelPrueba?.mes ?? mesElegido
+  const mesSeleccionado = mesesOrdenados.includes(elegido)
+    ? elegido
     : mesesOrdenados.at(-1) || ''
 
   const [
@@ -1224,7 +1197,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
   ) => {
     e.preventDefault()
 
-    if (!mesInicio) {
+    if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(mesInicio)) {
       alert(
         'Selecciona el mes con el que quieres comenzar.'
       )
@@ -1232,7 +1205,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
     }
 
     if (
-      dineroInicio === '' ||
+      dineroInicio === '' || !Number.isSafeInteger(Number(dineroInicio)) ||
       Number(
         dineroInicio
       ) < 0
@@ -1329,6 +1302,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
   const cambiarMes = (
     mes
   ) => {
+    panelPrueba?.seleccionar(mes)
     setMesSeleccionado(mes)
     setFecha(fechaParaMes(mes))
 
@@ -1379,7 +1353,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
     const montoLimpio = Number(datos.monto)
     const fechaLimpia = String(datos.fecha || '')
 
-    if (!nombreLimpio || !Number.isFinite(montoLimpio) || montoLimpio <= 0 ||
+    if (!nombreLimpio || !Number.isSafeInteger(montoLimpio) || montoLimpio <= 0 ||
         !/^\d{4}-\d{2}-\d{2}$/.test(fechaLimpia) ||
         !fechaLimpia.startsWith(mesSeleccionado) ||
         !categoriasGasto.includes(datos.categoria)) {
@@ -1465,7 +1439,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
 
     if (
       !nombre.trim() ||
-      !monto ||
+      !monto || !Number.isSafeInteger(Number(monto)) ||
       Number(monto) <= 0
     ) {
       alert(
@@ -1715,8 +1689,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
   const guardarSaldoInicial =
     () => {
       if (
-        saldoInicialEdicion ===
-          '' ||
+        saldoInicialEdicion === '' || !Number.isSafeInteger(Number(saldoInicialEdicion)) ||
         Number(
           saldoInicialEdicion
         ) < 0
@@ -1848,28 +1821,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
             lector.result
           )
 
-        if (
-          respaldo?.tipo !==
-            'finanzas-hogar-respaldo' ||
-          !respaldo?.datos ||
-          !Array.isArray(
-            respaldo.datos
-              .movimientos
-          ) ||
-          !Array.isArray(
-            respaldo.datos
-              .meses
-          )
-        ) {
-          alert(
-            'Este archivo no parece ser una copia válida de Finanzas del Hogar.'
-          )
-
-          evento.target.value =
-            ''
-
-          return
-        }
+        const valores = prepararRestauracion(respaldo, mesActualReal())
 
         const fechaCopia =
           respaldo.creado
@@ -1892,90 +1844,13 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
           return
         }
 
-        const datos =
-          respaldo.datos
-
-        almacen.setItem(
-          'movimientos',
-
-          JSON.stringify(
-            datos.movimientos
-          )
-        )
-
-        almacen.setItem(
-          'finanzas_meses',
-
-          JSON.stringify(
-            completarMeses(
-              datos.meses
-            )
-          )
-        )
-
-        almacen.setItem(
-          'finanzas_saldo_inicial',
-
-          Number(
-            datos.saldoInicialBase
-          ) || 0
-        )
-
-        almacen.setItem(
-          'finanzas_metas_por_mes',
-
-          JSON.stringify(
-            datos.metasPorMes ||
-              {}
-          )
-        )
-
-        almacen.setItem(
-          'finanzas_limites_por_mes',
-
-          JSON.stringify(
-            datos.limitesPorMes ||
-              {}
-          )
-        )
-
-        almacen.setItem(
-          'modoOscuro',
-
-          Boolean(
-            datos.modoOscuro
-          )
-        )
-
-        const mesesRestaurados =
-          completarMeses(
-            datos.meses
-          )
-
-        const mesRestaurado =
-          mesesRestaurados.includes(
-            datos.mesSeleccionado
-          )
-            ? datos.mesSeleccionado
-            : mesesRestaurados.at(
-                -1
-              )
-
-        if (
-          mesRestaurado
-        ) {
-          almacen.setItem(
-            'finanzas_mes_seleccionado',
-            mesRestaurado
-          )
+        try {
+          aplicarRestauracion(almacen, valores)
+        } catch {
+          alert('No se pudo guardar la copia. Conserva el archivo y comprueba el espacio disponible y los datos del navegador.')
+          evento.target.value = ''
+          return
         }
-
-        almacen.setItem(
-          'finanzas_ultimo_mes_real',
-
-          datos.ultimoMesReal ||
-            mesActualReal()
-        )
 
         alert(
           'Copia restaurada correctamente. La aplicación se recargará ahora.'
@@ -1992,6 +1867,10 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
       }
     }
 
+    lector.onerror = () => {
+      evento.target.value = ''
+      alert('No se pudo leer el archivo de respaldo.')
+    }
     lector.readAsText(
       archivo
     )
@@ -2008,16 +1887,6 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
         )
         return
       }
-
-      const limpiar = (
-        valor
-      ) =>
-        `"${String(
-          valor ?? ''
-        ).replaceAll(
-          '"',
-          '""'
-        )}"`
 
       const filas = [
         [
@@ -2073,7 +1942,7 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
             (fila) =>
               fila
                 .map(
-                  limpiar
+                  celdaCSV
                 )
                 .join(';')
           )
@@ -2513,12 +2382,12 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
               <section className="saldo-v2" aria-label="Saldo disponible del mes">
                 <div>
                   <p className="saldo-label">Saldo disponible</p>
-                  <strong className="saldo-importe"><DineroAnimado valor={datosActuales.saldoFinal} formatoDinero={formatoDinero} /></strong>
+                  <strong className="saldo-importe"><DineroAnimado inmediato={soloConsulta} valor={datosActuales.saldoFinal} formatoDinero={formatoDinero} /></strong>
                   <p className="saldo-aclaracion">Lo que tienes disponible después de tus ingresos y gastos registrados.</p>
                 </div>
                 <div className="saldo-lateral">
-                  <div><span>Ingresos del mes</span><strong><DineroAnimado valor={datosActuales.ingresos} formatoDinero={formatoDinero} /></strong></div>
-                  <div className="salida"><span>Gastos del mes</span><strong><DineroAnimado valor={datosActuales.gastos} formatoDinero={formatoDinero} /></strong></div>
+                  <div><span>Ingresos del mes</span><strong><DineroAnimado inmediato={soloConsulta} valor={datosActuales.ingresos} formatoDinero={formatoDinero} /></strong></div>
+                  <div className="salida"><span>Gastos del mes</span><strong><DineroAnimado inmediato={soloConsulta} valor={datosActuales.gastos} formatoDinero={formatoDinero} /></strong></div>
                 </div>
               </section>
 

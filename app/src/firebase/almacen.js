@@ -160,9 +160,17 @@ export function almacenPrivado(db, usuarioActual) {
     return doc(db, 'usuarios/' + uid + '/' + ruta)
   }
 
+  // No tratar un saldo temporalmente ausente como una cuenta nueva.
+  async function confirmarSaldo() {
+    const resultado = await runTransaction(db, tx => tx.get(referencia(saldo)))
+    comprobar()
+    return resultado
+  }
+
   async function leer(ruta) {
     const resultado = await getDocFromServer(referencia(ruta))
     comprobar()
+    if (ruta === saldo && !resultado.exists()) return confirmarSaldo()
     return resultado
   }
 
@@ -251,13 +259,10 @@ export function almacenPrivado(db, usuarioActual) {
       const filas = ultimas.get(2)
       // El listener del saldo puede seguir vacío durante la primera escritura.
       // Leer fuera de la caché y descartar la respuesta si cambia la vista.
-      if (!base.exists() && (!planes.empty || !filas.empty)) {
+      if (!base.exists()) {
         notificar({ estado: 'sin-confirmar' })
         try {
-          base = await runTransaction(db, tx => {
-            comprobar()
-            return tx.get(fuentes[0])
-          })
+          base = await confirmarSaldo()
         } catch {
           if (activo && turno === revision) detener('error')
           return

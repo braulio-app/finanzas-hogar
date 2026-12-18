@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { moverMes, ultimoDiaDelMes } from '../calendario.js'
 import App from '../App.jsx'
 import { memoriaConfirmada } from '../demostracion.js'
 import './Consulta.css'
@@ -66,6 +67,7 @@ function Editor({ original, accion, guardar, cerrar, conectado, categorias: opci
   const reintento = estado === 'reintentar'
   const papelera = accion === 'Eliminar' || accion === 'Restaurar'
   const plan = accion === 'Presupuesto'
+  const mesFecha = original.fecha?.slice(0, 7)
   const titulo = plan ? 'Presupuesto · ' + nombre : papelera ? accion + ' movimiento' : accion + ' ' + datos.tipo
 
   useEffect(() => {
@@ -110,8 +112,8 @@ function Editor({ original, accion, guardar, cerrar, conectado, categorias: opci
               <input type="number" required min="1" max="100000000" step="1" value={datos.monto}
                 onChange={e => cambiar({ ...datos, monto: e.target.value })} />
             </label>
-            <label>Fecha de enero de 2026
-              <input type="date" required min="2026-01-01" max="2026-01-31" value={datos.fecha}
+            <label>Fecha del mes seleccionado
+              <input type="date" required min={mesFecha + '-01'} max={ultimoDiaDelMes(mesFecha)} value={datos.fecha}
                 onChange={e => cambiar({ ...datos, fecha: e.target.value })} />
             </label>
             </>}
@@ -130,20 +132,46 @@ function Editor({ original, accion, guardar, cerrar, conectado, categorias: opci
 
 export default function Consulta({ vista, guardar, guardarPlan }) {
   const [editor, abrir] = useState(null)
+  const [elegido, seleccionar] = useState(() => Object.keys(vista.resumen ?? {}).sort()[0])
+  const [creando, crear] = useState(false)
+  const [errorMes, avisar] = useState('')
+  const ultimo = Object.keys(vista.resumen ?? {}).sort().at(-1)
+  const mes = vista.resumen?.[elegido] ? elegido : ultimo
+  const siguiente = ultimo && moverMes(ultimo, 1)
+
+  async function agregarMes() {
+    if (creando || !siguiente) return
+    crear(true)
+    avisar('')
+    try {
+      await guardarPlan({ mes: siguiente, meta: 0, limites: {}, version: 0 })
+      seleccionar(siguiente)
+    } catch {
+      avisar('No se confirmó el nuevo mes. Revisa el calendario antes de reintentar.')
+    } finally {
+      crear(false)
+    }
+  }
   const conectado = vista.estado === 'listo'
   function nuevo(tipo) {
     const categoria = categorias[tipo][0]
     abrir({ accion: 'Registrar', original: {
       id: crypto.randomUUID(), version: 0, tipo, categoria, nombre: categoria + ' de ejemplo',
-      monto: '', fecha: '2026-01-01',
+      monto: '', fecha: mes + '-01',
     } })
   }
 
   const panel = {
-    acciones: <div className="acciones-v2">
+    mes, seleccionar,
+    acciones: <>
+    <div className="acciones-v2">
       <button className="registrar-gasto-v2" onClick={() => nuevo('gasto')}>Registrar gasto</button>
       <button className="registrar-ingreso-v2" onClick={() => nuevo('ingreso')}>Registrar ingreso</button>
-    </div>,
+    </div>
+    {mes === ultimo && siguiente < '2036-01' && <button className="boton-secundario nuevo-mes-prueba"
+      disabled={creando} onClick={agregarMes}>{creando ? 'Creando…' : 'Crear mes ' + siguiente}</button>}
+    {errorMes && <p role="alert">{errorMes}</p>}
+    </>,
     presupuesto: contexto => vista.presupuestos[contexto.mes] &&
       <Presupuesto contexto={contexto} plan={vista.presupuestos[contexto.mes]} abrir={abrir} />,
     controles: m => <div className="controles-prueba">
@@ -155,9 +183,9 @@ export default function Consulta({ vista, guardar, guardarPlan }) {
   return <>
     {conectado ? <>
       <Resumen key={vista.revision} vista={vista} panel={panel} />
-      {vista.eliminados.length > 0 && <section className="app papelera-prueba">
+      {vista.eliminados.some(m => m.fecha.startsWith(mes)) && <section className="app papelera-prueba">
         <h2>Papelera</h2>
-        {vista.eliminados.map(m => <div className="controles-prueba" key={m.id}>
+        {vista.eliminados.filter(m => m.fecha.startsWith(mes)).map(m => <div className="controles-prueba" key={m.id}>
           {m.nombre} · {m.monto.toLocaleString('es-CL')} CLP · {m.fecha}
           <button onClick={() => abrir({ accion: 'Restaurar', original: m })}>Restaurar</button>
         </div>)}

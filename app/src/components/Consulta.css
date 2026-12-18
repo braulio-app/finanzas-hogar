@@ -32,3 +32,4 @@
 .campos-plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .campos-plan label { margin: 0; align-content: end; }
 .campos-plan input { min-width: 0; }
+.nuevo-mes-prueba { width: 100%; margin-top: 12px; }
