@@ -106,7 +106,10 @@ function Cuenta({ uid, salir, emuladores }) {
       <button onClick={() => abrir(false)}>Volver a la prueba</button>
       <button onClick={salir}>Salir de la prueba</button>
     </aside>
-    <Consulta vista={vista} guardar={movimiento => {
+    <Consulta vista={vista} guardarPlan={({ mes, meta, limites, version }) => {
+      if (!cliente.current) throw new Error('La sesión ha cambiado.')
+      return cliente.current.guardarMes(mes, meta, limites, version)
+    }} guardar={movimiento => {
       if (!cliente.current) throw new Error('La sesión ha cambiado.')
       return cliente.current.guardarMovimiento(movimiento.id, movimiento, movimiento.version)
     }} />

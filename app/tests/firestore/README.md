@@ -104,3 +104,14 @@ montos distintos. La segunda debe avisar del conflicto y conservar el primer
 cambio. Al eliminar y restaurar, comprobar el saldo en ambas pestañas.
 Si falta confirmación, reintentar desde el mismo formulario para conservar
 el identificador. El borrador se pierde al cerrar la pestaña o la sesión.
+
+### Presupuesto mensual en el panel de prueba
+
+Abrir el ejemplo de enero de 2026 en dos pestañas con la misma cuenta.
+Antes de registrar otros movimientos, elegir «Editar presupuesto» en ambas.
+En una guardar una meta de 40.000 CLP y límites de 10.000 para Agua y 5.000
+para Luz. El panel debe mostrar un avance del 95 %, un exceso de 2.000 CLP
+en Agua y un presupuesto de 15.000 CLP, que suma solo los límites definidos.
+La segunda pestaña debe rechazar un cambio distinto basado en la versión
+anterior. Cerrar y abrir el editor de nuevo. Vaciar Agua y poner la meta a
+cero debe conservar Luz. En todo momento el saldo debe seguir en 48.000 CLP.

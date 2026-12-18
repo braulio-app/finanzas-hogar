@@ -114,3 +114,39 @@ test('dos sesiones de la misma identidad conservan el saldo al editar, eliminar 
   }, 0)
   assert.equal((await a.esperarSaldo(50000)).length, 4)
 })
+
+test('el presupuesto se sincroniza por mes y cuenta sin afectar el saldo ni los gastos', { timeout: 30000 }, async t => {
+  const identidad = randomUUID()
+  async function abrir(sub) {
+    const entorno = crearEmuladores()
+    t.after(() => deleteApp(entorno.app))
+    const uid = await entorno.simularGoogle(sub)
+    let vista
+    const enlace = entorno.vincular(uid, cambio => { vista = cambio })
+    t.after(enlace.detener)
+    return {
+      uid, almacen: enlace.almacen,
+      async enero(version) {
+        await t.waitFor(() => assert.equal(vista?.presupuestos?.['2026-01']?.version, version))
+        return vista
+      },
+    }
+  }
+  const a = await abrir(identidad)
+  await a.almacen.importar(ejemplo(new Date(2026, 0, 1)), { uid: a.uid, aceptado: true })
+  const b = await abrir(identidad)
+  const anterior = await b.enero(1)
+  const limites = { Agua: 10000, Luz: 5000 }
+  await a.almacen.guardarMes('2026-01', 40000, limites, 1)
+  const recibido = await b.enero(2)
+  assert.deepEqual(recibido.presupuestos['2026-01'], { meta: 40000, limites, version: 2 })
+  await assert.rejects(b.almacen.guardarMes('2026-01', 0, { Agua: 8000 }, 1), /Conflicto/)
+  await b.almacen.guardarMes('2026-01', 0, { Luz: 5000 }, 2)
+  const final = await a.enero(3)
+  assert.deepEqual(final.presupuestos['2026-01'], { meta: 0, limites: { Luz: 5000 }, version: 3 })
+  assert.deepEqual(final.resumen, anterior.resumen)
+  assert.deepEqual(final.movimientos, anterior.movimientos)
+  assert.equal(await a.almacen.leerMes('2026-02'), null)
+  const otra = await abrir(randomUUID())
+  assert.equal(await otra.almacen.leerMes('2026-01'), null)
+})

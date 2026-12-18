@@ -2523,6 +2523,10 @@ function App({ almacen = window.localStorage, demostracion = false, soloConsulta
               </section>
 
               {panelPrueba?.acciones}
+              {panelPrueba?.presupuesto({
+                mes: mesSeleccionado, nombre: nombreDelMes(mesSeleccionado),
+                categorias: categoriasGasto, gastos: gastosPorCategoria, porcentajeMeta,
+              })}
               {!soloConsulta && <>
               <div className="acciones-v2" aria-label="Registrar movimientos">
                 <button className="registrar-gasto-v2" type="button" onClick={() => irARegistrar('gasto')}>

@@ -13,7 +13,51 @@ function Resumen({ vista, panel }) {
   return <App almacen={almacen} demostracion soloConsulta panelPrueba={panel} />
 }
 
-function Editor({ original, accion, guardar, cerrar, conectado }) {
+const pesos = n => n.toLocaleString('es-CL') + ' CLP'
+
+function Presupuesto({ contexto, plan, abrir }) {
+  const { mes, nombre, categorias, gastos, porcentajeMeta } = contexto
+  const limites = Object.entries(plan.limites).filter(([, limite]) => limite > 0)
+  const total = limites.reduce((suma, [, limite]) => suma + limite, 0)
+  return <section className="plan-prueba" aria-label="Presupuesto mensual">
+    <h2>Presupuesto · {nombre}</h2>
+    <p>{plan.meta ? `Meta de ahorro de ${pesos(plan.meta)} · ${porcentajeMeta}% alcanzado` : 'Sin meta de ahorro'}</p>
+    {limites.length ? <>
+      <strong>Presupuesto por categorías · {pesos(total)}</strong>
+      {limites.map(([categoria, limite]) => {
+        const gastado = gastos.find(g => g.nombre === categoria)?.total ?? 0
+        return <div className="limite-prueba" key={categoria}>
+          <span>{categoria} · {pesos(gastado)} de {pesos(limite)}</span>
+          <strong className={gastado > limite ? 'exceso' : ''}>
+            {gastado > limite ? 'Exceso de ' + pesos(gastado - limite) : 'Disponible ' + pesos(limite - gastado)}
+          </strong>
+        </div>
+      })}
+    </> : <p>Sin límites por categoría</p>}
+    <button className="boton-secundario" onClick={() => abrir({
+      accion: 'Presupuesto', original: { ...plan, mes }, nombre, categorias,
+    })}>Editar presupuesto</button>
+  </section>
+}
+
+function CamposPlan({ datos, cambiar, categorias }) {
+  return <>
+    <p>Usa pesos enteros. Deja el campo vacío o en cero para quitar la meta o el límite.</p>
+    <label>Meta de ahorro en CLP
+      <input type="number" min="0" max="100000000" step="1" value={datos.meta || ''}
+        onChange={e => cambiar({ ...datos, meta: e.target.value })} />
+    </label>
+    <div className="campos-plan">
+      {categorias.map(c => <label key={c}>{c}
+        <input aria-label={'Límite de ' + c} type="number" min="0" max="100000000" step="1"
+          value={datos.limites[c] ?? ''}
+          onChange={e => cambiar({ ...datos, limites: { ...datos.limites, [c]: e.target.value } })} />
+      </label>)}
+    </div>
+  </>
+}
+
+function Editor({ original, accion, guardar, cerrar, conectado, categorias: opciones, nombre }) {
   const modal = useRef(null)
   const [datos, cambiar] = useState(original)
   const [estado, marcar] = useState('inicio')
@@ -21,7 +65,8 @@ function Editor({ original, accion, guardar, cerrar, conectado }) {
   const conflicto = estado === 'conflicto'
   const reintento = estado === 'reintentar'
   const papelera = accion === 'Eliminar' || accion === 'Restaurar'
-  const titulo = papelera ? accion + ' movimiento' : accion + ' ' + datos.tipo
+  const plan = accion === 'Presupuesto'
+  const titulo = plan ? 'Presupuesto · ' + nombre : papelera ? accion + ' movimiento' : accion + ' ' + datos.tipo
 
   useEffect(() => {
     const dialogo = modal.current
@@ -34,7 +79,13 @@ function Editor({ original, accion, guardar, cerrar, conectado }) {
     if (!conectado || ocupado || conflicto) return
     marcar('guardando')
     try {
-      await guardar({ ...datos, monto: Number(datos.monto), eliminado: accion === 'Eliminar' })
+      if (plan) {
+        const limites = Object.fromEntries(Object.entries(datos.limites)
+          .filter(([, valor]) => Number(valor) > 0).map(([c, valor]) => [c, Number(valor)]))
+        await guardar({ ...datos, meta: Number(datos.meta), limites })
+      } else {
+        await guardar({ ...datos, monto: Number(datos.monto), eliminado: accion === 'Eliminar' })
+      }
       cerrar()
     } catch (error) {
       marcar(error.message === 'Conflicto de versión.' ? 'conflicto' : 'reintentar')
@@ -48,6 +99,7 @@ function Editor({ original, accion, guardar, cerrar, conectado }) {
       {!conectado ? <p role="status">Esperando conexión. Conservamos el borrador en esta pestaña.</p> :
         papelera ? <p>{datos.nombre} · {datos.monto.toLocaleString('es-CL')} CLP · {datos.fecha}</p> :
           <fieldset disabled={ocupado || reintento || conflicto}>
+            {plan ? <CamposPlan datos={datos} cambiar={cambiar} categorias={opciones} /> : <>
             <label>Categoría
               <select value={datos.categoria} onChange={e => cambiar({ ...datos,
                 categoria: e.target.value, nombre: e.target.value + ' de ejemplo' })}>
@@ -62,8 +114,9 @@ function Editor({ original, accion, guardar, cerrar, conectado }) {
               <input type="date" required min="2026-01-01" max="2026-01-31" value={datos.fecha}
                 onChange={e => cambiar({ ...datos, fecha: e.target.value })} />
             </label>
+            </>}
           </fieldset>}
-      {conflicto && <p role="alert">Otra pestaña cambió el movimiento. Cierra y revisa la versión actual.</p>}
+      {conflicto && <p role="alert">Otra pestaña cambió el {plan ? 'presupuesto' : 'movimiento'}. Cierra y revisa la versión actual.</p>}
       {reintento && <p role="alert">No se confirmó el cambio. Reintenta con los mismos datos.</p>}
       {!conflicto && <button className="guardar" disabled={!conectado || ocupado}>
         {ocupado ? 'Guardando…' : reintento ? 'Reintentar' : papelera ? accion : 'Guardar'}
@@ -75,7 +128,7 @@ function Editor({ original, accion, guardar, cerrar, conectado }) {
   </dialog>
 }
 
-export default function Consulta({ vista, guardar }) {
+export default function Consulta({ vista, guardar, guardarPlan }) {
   const [editor, abrir] = useState(null)
   const conectado = vista.estado === 'listo'
   function nuevo(tipo) {
@@ -91,6 +144,8 @@ export default function Consulta({ vista, guardar }) {
       <button className="registrar-gasto-v2" onClick={() => nuevo('gasto')}>Registrar gasto</button>
       <button className="registrar-ingreso-v2" onClick={() => nuevo('ingreso')}>Registrar ingreso</button>
     </div>,
+    presupuesto: contexto => vista.presupuestos[contexto.mes] &&
+      <Presupuesto contexto={contexto} plan={vista.presupuestos[contexto.mes]} abrir={abrir} />,
     controles: m => <div className="controles-prueba">
       {['Editar', 'Eliminar'].map(accion => <button key={accion} aria-label={accion + ' ' + m.nombre}
         onClick={() => abrir({ accion, original: m })}>{accion}</button>)}
@@ -108,6 +163,6 @@ export default function Consulta({ vista, guardar }) {
         </div>)}
       </section>}
     </> : <p role="status">Esperando confirmación del emulador…</p>}
-    {editor && <Editor {...editor} conectado={conectado} guardar={guardar} cerrar={() => abrir(null)} />}
+    {editor && <Editor {...editor} conectado={conectado} guardar={editor.accion === 'Presupuesto' ? guardarPlan : guardar} cerrar={() => abrir(null)} />}
   </>
 }
