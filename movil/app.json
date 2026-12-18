@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Finanzas del Hogar",
+    "slug": "finanzas-hogar-movil",
+    "version": "0.1.0",
+    "icon": "./assets/logo.png",
+    "userInterfaceStyle": "automatic",
+    "ios": { "supportsTablet": true }
+  }
+}
