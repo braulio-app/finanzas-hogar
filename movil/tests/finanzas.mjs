@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resumen, pesos, ejemplo } from '../finanzas.ts'
+import { resumen, pesos, ejemplo, saludoDelDia, contador, informe } from '../finanzas.ts'
 
 test('El saldo de la maqueta incluye el arriendo del día 3', () => {
   const { saldo, ingresos, gastos, lista } = resumen(ejemplo, 0)
@@ -97,4 +97,25 @@ test('Editar entre meses conserva la identidad y ajusta el saldo arrastrado', ()
 test('Rechaza un movimiento incompleto sin modificar el original', () => {
   for (const patch of [{ nombre: '  ' }, { dia: 31 }, { monto: 0 }, { monto: 1.5 }, { tipo: 'otro' }])
     assert.throws(() => guardarMovimiento(demo, { ...demo[4], ...patch }), /inválido/)
+})
+
+test('El saludo sigue la hora local al abrir', () => {
+  assert.deepEqual([0, 11, 12, 19, 20, 23].map(saludoDelDia), [
+    'Buenos días', 'Buenos días', 'Buenas tardes', 'Buenas tardes', 'Buenas noches', 'Buenas noches',
+  ])
+})
+test('La animación se estabiliza a los 650 ms, incluso para saldos negativos', () => {
+  assert.deepEqual([0, 325, 650, 900].map((ms) => contador(800, ms)), [0, 700, 800, 800])
+  assert.equal(contador(-790000, 650), -790000)
+})
+test('El informe agrupa servicios y concilia las semanas con el mes y el tipo', () => {
+  const gastos = informe(demo, 1, 'gasto')
+  assert.equal(gastos.total, 370000)
+  assert.equal(gastos.grupos.find((g) => g.nombre === 'Servicios').monto, 29000)
+  assert.deepEqual(gastos.semanas.map((s) => s.monto), [280000, 40000, 50000, 0])
+  assert.equal(informe(demo, 1, 'ingreso').total, 850000)
+})
+test('El último intervalo termina en el último día real del mes', () => {
+  assert.deepEqual(informe([], 25, 'gasto').semanas.at(-1), { inicio: 29, fin: 29, monto: 0 })
+  assert.equal(informe(demo, 2, 'gasto').semanas.at(-1).fin, 31)
 })

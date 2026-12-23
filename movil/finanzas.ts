@@ -132,3 +132,44 @@ export function montoCLP(texto: string) {
   const n = Number(valor.replaceAll('.', ''))
   return n <= 99999999 ? n : null
 }
+
+export function saludoDelDia(hora: number) {
+  return hora < 12 ? 'Buenos días' : hora < 20 ? 'Buenas tardes' : 'Buenas noches'
+}
+export function contador(valor: number, ms: number) {
+  const p = Math.max(0, Math.min(1, ms / 650))
+  return Math.round(valor * (1 - (1 - p) ** 3)) || 0
+}
+
+const rubros = new Map([
+  ['arriendo', 'Vivienda'],
+  ['luz', 'Servicios'],
+  ['internet', 'Servicios'],
+  ['supermercado', 'Alimentación'],
+  ['transporte', 'Transporte'],
+  ['sueldo', 'Sueldo'],
+  ['trabajo extra', 'Trabajo extra'],
+])
+export function categoria(m: Movimiento) {
+  return rubros.get(m.nombre.trim().toLowerCase()) ?? m.nombre.trim()
+}
+export function informe(datos: Movimiento[], mes: number, tipo: Movimiento['tipo']) {
+  const items = datos.filter((m) => m.mes === mes && m.tipo === tipo)
+  const total = items.reduce((s, m) => s + m.monto, 0)
+  const mapa = new Map<string, number>()
+  const fin = periodo(mes).dias
+  const semanas = Array.from({ length: Math.ceil(fin / 7) }, (_, i) => ({
+    inicio: 7 * i + 1,
+    fin: Math.min(7 * i + 7, fin),
+    monto: 0,
+  }))
+  for (const m of items) {
+    const clave = categoria(m)
+    mapa.set(clave, (mapa.get(clave) ?? 0) + m.monto)
+    semanas[Math.floor((m.dia - 1) / 7)].monto += m.monto
+  }
+  const grupos = Array.from(mapa, ([nombre, monto]) => ({ nombre, monto })).sort(
+    (a, b) => b.monto - a.monto,
+  )
+  return { total, grupos, semanas }
+}

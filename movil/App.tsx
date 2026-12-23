@@ -33,7 +33,6 @@ import {
   Crown,
   ScanLine,
   Users,
-  Settings,
   ChevronDown,
   Sparkles,
   ChartPie,
@@ -55,17 +54,23 @@ import {
   ChartNoAxesColumn,
   X,
   Database,
+  Landmark,
+  BookOpen,
+  SlidersHorizontal,
+  ChartColumn,
   Tag,
   Sun,
   ShieldCheck,
   CloudUpload,
-  GraduationCap,
   UserRound,
   LogOut,
   Check,
   Wallet,
   type LucideIcon,
 } from 'lucide-react-native'
+import { Dinero, Saludo, useApertura } from './Apertura'
+import { Informes } from './Informes'
+import { Plan, Seccion, secciones } from './Secciones'
 import { Calendario } from './Calendario'
 import { Editor } from './Editor'
 import {
@@ -109,7 +114,7 @@ const grupos: [string, [string, LucideIcon][]][] = [
       ['Mis cuentas', Wallet],
       ['Calendario', CalendarDays],
       ['Planificación', Calendar],
-      ['Deudas y préstamos', Database],
+      ['Deudas y préstamos', Landmark],
       ['Escáner inteligente', ScanLine],
       ['Informes', ChartNoAxesColumn],
     ],
@@ -118,8 +123,8 @@ const grupos: [string, [string, LucideIcon][]][] = [
     'Preferencias',
     [
       ['Mi hogar', Users],
-      ['Configuración', Settings],
-      ['Ayuda', GraduationCap],
+      ['Configuración', SlidersHorizontal],
+      ['Ayuda', BookOpen],
       ['Mi cuenta', UserRound],
       ['Cerrar sesión', LogOut],
     ],
@@ -143,7 +148,7 @@ const tabs: [string, LucideIcon][] = [
   ['Movimientos', ArrowLeftRight],
   ['Registrar', Plus],
   ['Planificar', Calendar],
-  ['Análisis', ChartNoAxesColumn],
+  ['Análisis', ChartColumn],
 ]
 const tipos: Record<string, [LucideIcon, string, string]> = {
   'Trabajo extra': [BriefcaseBusiness, '#D5F9E9', '#064B39'],
@@ -182,10 +187,10 @@ function Casa() {
       <Path
         d="M1 98 Q49 70 97 88 T144 107 M38 39 L82 3 L134 45 M48 32 V81 M123 36 V98 M109 22 V11 H120 V32 M70 81 V49 H96 V87 M70 65 H96 M83 50 V84"
         stroke="#89D6B5"
-        strokeWidth={2.5}
+        strokeWidth={2.0}
         strokeLinecap="round"
         strokeLinejoin="round"
-        opacity={0.6}
+        opacity={0.7}
       />
     </Svg>
   )
@@ -197,6 +202,7 @@ function Hogar() {
   const sistema = useColorScheme()
   const dark = modo === 'Sistema' ? sistema === 'dark' : modo === 'Oscuro'
   const c = dark ? oscuro : claro
+  const { apertura, reducido } = useApertura()
   const [menu, mostrarMenu] = useState(false)
   const [pagina, ir] = useState('Inicio')
   const [config, verConfig] = useState(false)
@@ -256,7 +262,7 @@ function Hogar() {
       onPress={fn}
       style={{ ...centro, width: 46, minHeight: 48, opacity: desactivado ? 0.3 : 1 }}
     >
-      <Icon size={u(dimension)} strokeWidth={2} color={c.tinta} />
+      <Icon size={u(dimension)} strokeWidth={1.6} color={c.tinta} />
     </Pressable>
   )
   const marca = (n: number) => (
@@ -285,8 +291,10 @@ function Hogar() {
     }
     destino = rutas[destino] ?? destino
     mostrarMenu(false)
-    if (programa.includes(destino)) ir(destino)
-    else abrir(destino)
+    if (programa.includes(destino) || secciones.includes(destino)) {
+      abrir('')
+      ir(destino)
+    } else abrir(destino)
   }
   useEffect(() => {
     const evento = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -298,11 +306,45 @@ function Hogar() {
   }, [pagina])
   const balance = (
     <LinearGradient
-      colors={['#087355', '#005640', '#003C31']}
+      colors={['#08795B', '#00523F', '#00372F']}
       start={{ x: 0, y: 0 }}
       end={{ x: 0.75, y: 1 }}
-      style={{ borderRadius: u(19), paddingHorizontal: u(20), paddingTop: u(12), paddingBottom: u(16) }}
+      style={{
+        borderRadius: u(25),
+        overflow: 'hidden',
+        paddingHorizontal: u(20),
+        paddingTop: u(11),
+        paddingBottom: u(18),
+        boxShadow: '0 6px 18px rgba(0,68,45,0.14)',
+      }}
     >
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          right: -94,
+          top: -108,
+          width: 265,
+          height: 265,
+          borderRadius: 140,
+          backgroundColor: '#9BFFDC0D',
+          borderWidth: 1,
+          borderColor: '#DCFFEF18',
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          right: -74,
+          top: -76,
+          width: 206,
+          height: 206,
+          borderRadius: 110,
+          borderWidth: 1,
+          borderColor: '#DCFFEF16',
+        }}
+      />
       <View style={{ position: 'absolute', right: 0, top: u(27), width: '38%', height: u(104) }}>
         <Casa />
       </View>
@@ -321,28 +363,34 @@ function Hogar() {
         numberOfLines={1}
         adjustsFontSizeToFit
         style={{
-          ...t(Math.abs(disponible) > 9999999 ? 34 : 45, 800, 'white'),
+          ...t(Math.abs(disponible) > 9999999 ? 34 : 46, 700, 'white'),
+          letterSpacing: -1.4,
           marginTop: -5,
-          maxWidth: '83%',
+          maxWidth: '82%',
           lineHeight: u(55),
         }}
       >
-        {dinero(disponible)}
+        <Dinero key={apertura} valor={disponible} reducido={reducido} oculto={oculto} />
       </Text>
-      <View style={{ height: 1, backgroundColor: '#9BCCB9', marginVertical: u(14) }} />
+      <View style={{ height: 1, backgroundColor: '#C0EFDA59', marginVertical: u(14) }} />
       <View style={{ ...fila, alignItems: 'stretch' }}>
         {(
           [
             ['Ingresos', ingresos, ArrowDown, '#80EFBF'],
-            ['Gastos', gastos, ArrowUpRight, '#FFC2A8'],
+            ['Gastos', gastos, ArrowUpRight, '#FFC9B6'],
           ] as const
         ).map(([label, n, Icon, color], i) => (
           <View
             key={label}
-            style={{ flex: 1, borderLeftWidth: i, borderColor: '#92BFAD', paddingLeft: i ? u(20) : 0 }}
+            style={{
+              flex: 1,
+              borderLeftWidth: i,
+              borderColor: '#C0EFDA59',
+              paddingLeft: i ? u(20) : 0,
+            }}
           >
             <View style={{ ...fila, gap: u(7) }}>
-              <Icon size={u(23)} color={color} strokeWidth={3} />
+              <Icon size={u(23)} color={color} strokeWidth={1.75} />
               <Text style={t(16, 500, 'white')}>{label}</Text>
             </View>
             <Text
@@ -350,7 +398,7 @@ function Hogar() {
               numberOfLines={1}
               style={{ ...t(n > 9999999 ? 17 : 22, 700, 'white'), paddingLeft: u(n > 999999 ? 0 : 26) }}
             >
-              {dinero(n)}
+              <Dinero key={apertura} valor={n} reducido={reducido} oculto={oculto} />
             </Text>
           </View>
         ))}
@@ -422,10 +470,10 @@ function Hogar() {
                   backgroundColor: bg,
                   width: u(42),
                   height: u(42),
-                  borderRadius: 40,
+                  borderRadius: 14,
                 }}
               >
-                <Icon size={u(23)} strokeWidth={1.9} color={stroke} />
+                <Icon size={u(23)} strokeWidth={1.55} color={stroke} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={t(16, 600)}>{m.nombre}</Text>
@@ -454,20 +502,7 @@ function Hogar() {
       mes === 1
         ? 'Arriendo · 28 de febrero de 2026. Ya está descontado del disponible.'
         : 'Luz · 18 de enero de 2026. Ya está descontada del disponible.',
-    'Mi hogar':
-      'Las finanzas compartidas estarán disponibles con invitación y consentimiento. Esta prueba es individual.',
-    'Escáner inteligente':
-      'La cámara, la galería y el reconocimiento de boletas se integrarán más adelante. No se envían fotos.',
-    'Transferir dinero':
-      'Las transferencias entre cuentas propias no alterarán tus ingresos ni gastos. Función en preparación.',
-    'Copias de seguridad':
-      'Esta demostración utiliza datos ficticios en memoria. La versión móvil todavía no importa ni exporta respaldos.',
-    'Ayuda y aprendizaje':
-      'Elige una fecha y pulsa + para registrar un ejemplo. Los círculos con signo + y − indican ingresos y gastos. Pulsa sus tarjetas para filtrar. El ojo oculta los montos y las flechas cambian de mes. Los ejemplos se reinician al recargar.',
-    'Mi cuenta': 'Perfil de demostración. No hay ninguna cuenta de Google conectada.',
     'Cerrar sesión': 'Se borrarán los cambios temporales y se cerrará la demostración.',
-    'Seguridad y privacidad':
-      'Los datos de este prototipo son ficticios. No ingreses información personal. Esta versión no guarda ni sincroniza movimientos.',
   }
   const esInicio = pagina === 'Inicio'
   const visibles = lista.filter(
@@ -482,7 +517,22 @@ function Hogar() {
     ir('Movimientos')
   }
 
-  const pantalla = enCal ? (
+  const pantalla = secciones.includes(pagina) ? (
+    <Seccion
+      key={pagina}
+      pagina={pagina}
+      c={c}
+      oculto={oculto}
+      privacidad={() => ocultar(!oculto)}
+      navegar={navegar}
+      registrar={() => {
+        seleccionar(undefined)
+        abrir('Registrar movimiento')
+      }}
+      mes={mes}
+      pendientes={pendientes}
+    />
+  ) : enCal ? (
     <Calendario
       mes={mes}
       dia={dia}
@@ -503,10 +553,18 @@ function Hogar() {
     <>
       <View style={{ ...fila, justifyContent: 'center', gap: u(2) }}>
         <View
-          style={{ ...fila, backgroundColor: c.menta, borderRadius: 30, minHeight: 44, gap: u(14) }}
+          style={{
+            ...fila,
+            backgroundColor: c.hoja,
+            borderColor: c.borde,
+            borderWidth: 1,
+            borderRadius: 24,
+            minHeight: 44,
+            gap: u(10),
+          }}
         >
           {icono('Mes anterior', ChevronLeft, () => cambiarMes(mes - 1), 22)}
-          <Text style={t(20, 700)}>{mesTexto}</Text>
+          <Text style={t(18, 600)}>{mesTexto}</Text>
           {icono('Mes siguiente', ChevronRight, () => cambiarMes(mes + 1), 22)}
         </View>
       </View>
@@ -564,7 +622,7 @@ function Hogar() {
               <Text style={t(16, 700)}>{dinero(v)}</Text>
             </View>
           ))}
-          {pagina === 'Mis cuentas' && accion('Transferir dinero', () => abrir('Transferir dinero'))}
+          {pagina === 'Mis cuentas' && accion('Transferir dinero', () => navegar('Transferir dinero'))}
         </View>
       )}
       {pagina === 'Movimientos' && (
@@ -662,17 +720,28 @@ function Hogar() {
           {historial(lista.slice(0, 3))}
         </>
       )}
-      {['Análisis', 'Categorías', 'Planificar'].includes(pagina) && (
-        <View style={{ ...caja, padding: 18, gap: 14 }}>
-          <Text style={t(19, 700)}>
-            {pagina === 'Planificar' ? 'Balance del mes' : 'Gastos por categoría'}
-          </Text>
-          {pagina === 'Planificar' ? (
-            (
+      {['Análisis', 'Categorías'].includes(pagina) && (
+        <Informes
+          key={pagina + mes}
+          datos={lista}
+          mes={mes}
+          c={c}
+          oculto={oculto}
+          privacidad={() => ocultar(!oculto)}
+          historial={historial}
+          categorias={pagina === 'Categorías'}
+        />
+      )}
+      {pagina === 'Planificar' && (
+        <>
+          <Plan c={c} lista={lista} reserva={reserva} oculto={oculto} />
+          <View style={{ ...caja, padding: 18, gap: 14 }}>
+            <Text style={t(19, 700)}>Balance del mes</Text>
+            {(
               [
                 ['Saldo anterior', inicial],
                 ['Ingresos', ingresos],
-                ['Gastos', gastos],
+                ['Gastos', -gastos],
                 ['Saldo total', saldo],
                 ['Pagos pendientes', -pendientes],
                 ['Ahorro reservado', -reserva],
@@ -683,46 +752,13 @@ function Hogar() {
                 <Text style={t(16)}>{k}</Text>
                 <Text style={t(17, 700)}>{dinero(v)}</Text>
               </View>
-            ))
-          ) : !gastos ? (
-            <Text style={t(15)}>Sin gastos registrados.</Text>
-          ) : (
-            Array.from(new Set(lista.filter((m) => m.tipo === 'gasto').map((m) => m.nombre))).map(
-              (k) => {
-                const n = lista
-                  .filter((m) => m.tipo === 'gasto' && m.nombre === k)
-                  .reduce((sum, m) => sum + m.monto, 0)
-                return (
-                  <View key={k} style={{ gap: 8 }}>
-                    <View style={fila}>
-                      <Text style={{ ...t(16), flex: 1 }}>{k}</Text>
-                      <Text style={t(16, 600)}>{dinero(n)}</Text>
-                    </View>
-                    {!oculto && (
-                      <View style={{ height: 9, backgroundColor: c.menta, borderRadius: 6 }}>
-                        <View
-                          style={{
-                            height: 9,
-                            backgroundColor: c.verde,
-                            borderRadius: 6,
-                            width: `${(n / gastos) * 100}%`,
-                          }}
-                        />
-                      </View>
-                    )}
-                  </View>
-                )
-              },
-            )
-          )}
-        </View>
-      )}
-      {pagina === 'Deudas y préstamos' && (
-        <Text style={t(16)}>Sin deudas registradas en la demostración.</Text>
+            ))}
+          </View>
+        </>
       )}
     </>
   )
-  const altoFila = Math.min(60, Math.max(48, (height - 276) / 11))
+  const altoFila = Math.min(53, Math.max(45, (height - 231) / 13))
   const premium = (compacto: boolean) => (
     <Pressable
       accessibilityRole="button"
@@ -730,24 +766,24 @@ function Hogar() {
       onPress={() => navegar('Obtener Premium')}
       style={{ justifyContent: 'center', minHeight: 44, marginBottom: compacto ? 0 : 10 }}
     >
-      <LinearGradient
-        colors={['#FFEBA4', '#FFC949']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+      <View
         style={{
           ...fila,
           justifyContent: 'center',
-          borderRadius: compacto ? 20 : 15,
-          paddingHorizontal: compacto ? u(9) : 15,
+          borderRadius: compacto ? 18 : 15,
+          borderColor: dark ? '#675B36' : '#E7DCBF',
+          backgroundColor: dark ? '#342F20' : '#FFFBF0',
+          borderWidth: 1,
+          paddingHorizontal: compacto ? 10 : 14,
           gap: 6,
-          minHeight: compacto ? 36 : 48,
+          minHeight: compacto ? 32 : 44,
         }}
       >
-        <Crown color="#543807" size={compacto ? 17 : 22} />
-        <Text style={t(compacto ? 13 : 16, 700, '#402D05')}>
-          {compacto && (width < 355 || fontScale > 1.1) ? 'Premium' : 'Obtener Premium'}
+        <Crown color={dark ? '#E7CA81' : '#906823'} size={compacto ? 16 : 19} strokeWidth={1.6} />
+        <Text style={t(compacto ? 13 : 15, 500, dark ? '#F4DC9D' : '#76551E')}>
+          {compacto ? 'Premium' : 'Obtener Premium'}
         </Text>
-      </LinearGradient>
+      </View>
     </Pressable>
   )
   const drawer = (
@@ -755,7 +791,7 @@ function Hogar() {
       <View style={{ flex: 1, backgroundColor: 'rgba(9,27,25,.48)', flexDirection: 'row' }}>
         <SafeAreaView
           style={{
-            width: '81%',
+            width: '86%',
             maxWidth: 415,
             backgroundColor: c.hoja,
             borderTopRightRadius: 24,
@@ -765,9 +801,9 @@ function Hogar() {
           <ScrollView
             contentContainerStyle={{ paddingHorizontal: u(14), paddingTop: 20, paddingBottom: 12 }}
           >
-            <View style={{ ...fila, paddingLeft: u(9), gap: u(13), marginBottom: u(19) }}>
-              {marca(56)}
-              <Text style={{ ...t(22, 700), flex: 1 }}>{'Finanzas\ndel Hogar'}</Text>
+            <View style={{ ...fila, paddingLeft: u(9), gap: u(13), marginBottom: u(13) }}>
+              {marca(46)}
+              <Text style={{ ...t(20, 700), flex: 1 }}>{'Finanzas\ndel Hogar'}</Text>
               {icono('Cerrar menú', X, () => mostrarMenu(false), 25)}
             </View>
             {premium(false)}
@@ -796,16 +832,21 @@ function Hogar() {
                       style={({ pressed }) => ({
                         ...fila,
                         minHeight: altoFila,
-                        paddingHorizontal: u(13),
+                        paddingHorizontal: u(12),
+                        marginLeft: ajustes.some(([k]) => k === label) ? u(22) : 0,
                         paddingVertical: 6,
-                        gap: u(18),
+                        gap: u(14),
                         backgroundColor:
                           pressed || (rutas[label] ?? label) === pagina ? c.menta : 'transparent',
                         borderRadius: u(15),
                       })}
                     >
-                      <Icon size={u(25)} color={c.verde} strokeWidth={1.9} />
-                      <Text style={{ ...t(16.5, 400), flex: 1 }}>{label}</Text>
+                      <Icon size={u(22)} color={c.verde} strokeWidth={1.55} />
+                      <Text
+                        style={{ ...t(16, (rutas[label] ?? label) === pagina ? 700 : 500), flex: 1 }}
+                      >
+                        {label}
+                      </Text>
                       {label === 'Configuración' && (
                         <ChevronDown
                           color={c.verde}
@@ -1037,7 +1078,7 @@ function Hogar() {
                 dia={dia}
                 oscuro={dark}
                 guardar={guardar}
-                abrir={abrir}
+                abrir={navegar}
               />
             )}
           </ScrollView>
@@ -1067,7 +1108,7 @@ function Hogar() {
         >
           {icono('Abrir menú', Menu, () => mostrarMenu(true), 26)}
           <View style={{ ...fila, flex: 1, gap: u(8) }}>
-            {(esInicio || enCal) && width >= 380 && marca(34)}
+            {(esInicio || enCal) && width >= 340 && marca(36)}
             <Text style={{ ...t(17, 700), flex: 1 }}>{esInicio ? 'Finanzas\ndel Hogar' : pagina}</Text>
           </View>
           {premium(true)}
@@ -1085,6 +1126,12 @@ function Hogar() {
         >
           {pantalla}
         </ScrollView>
+        <Saludo
+          key={apertura}
+          visible={esInicio && !menu && !modal}
+          reducido={reducido}
+          oscuro={dark}
+        />
         <View
           style={{
             ...fila,
@@ -1127,15 +1174,23 @@ function Hogar() {
                     boxShadow: '0px 4px 7px rgba(81,59,0,.17)',
                   }}
                 >
-                  <Plus color="#08241A" size={u(30)} strokeWidth={2.6} />
+                  <Plus color="#08241A" size={u(30)} strokeWidth={2} />
                 </LinearGradient>
               ) : (
                 <>
-                  <Icon color={c.verde} size={u(24)} strokeWidth={1.9} />
+                  <Icon
+                    color={pagina === label ? c.verde : c.gris}
+                    size={u(24)}
+                    strokeWidth={pagina === label ? 1.9 : 1.55}
+                  />
                   <Text
                     adjustsFontSizeToFit
                     numberOfLines={1}
-                    style={t(fontScale > 1.15 ? 10 : 12.3, 500)}
+                    style={t(
+                      fontScale > 1.15 ? 10 : 12.3,
+                      pagina === label ? 700 : 500,
+                      pagina === label ? c.verde : c.gris,
+                    )}
                   >
                     {label}
                   </Text>
