@@ -349,7 +349,7 @@ function Hogar() {
         <Casa />
       </View>
       <View style={{ ...fila, minHeight: 44 }}>
-        <Text style={t(18, 500, 'white')}>Disponible para gastar</Text>
+        <Text style={t(18, 500, 'white')}>Saldo disponible</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={oculto ? 'Mostrar montos' : 'Ocultar montos'}
