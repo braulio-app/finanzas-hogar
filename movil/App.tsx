@@ -24,6 +24,12 @@ import { Roboto_800ExtraBold } from '@expo-google-fonts/roboto/800ExtraBold'
 import Svg, { Path } from 'react-native-svg'
 import {
   Menu,
+  Search,
+  Trash2,
+  Pencil,
+  Zap,
+  Wifi,
+  PiggyBank,
   Crown,
   ScanLine,
   Users,
@@ -61,7 +67,17 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { Calendario } from './Calendario'
-import { demo, periodo, pesos, resumen, type Movimiento } from './finanzas'
+import { Editor } from './Editor'
+import {
+  guardarMovimiento,
+  eliminarMovimiento,
+  fechaTexto,
+  demo,
+  periodo,
+  pesos,
+  resumen,
+  type Movimiento,
+} from './finanzas'
 
 const logo = require('./assets/logo.png')
 const claro = {
@@ -131,6 +147,8 @@ const tabs: [string, LucideIcon][] = [
 ]
 const tipos: Record<string, [LucideIcon, string, string]> = {
   'Trabajo extra': [BriefcaseBusiness, '#D5F9E9', '#064B39'],
+  Luz: [Zap, '#FFF2C4', '#754900'],
+  Internet: [Wifi, '#EAE3FF', '#4C3D90'],
   Supermercado: [ShoppingBasket, '#FFF1C9', '#18271F'],
   Transporte: [Bus, '#D5F9E9', '#064B39'],
   Sueldo: [BriefcaseBusiness, '#D4F8E6', '#064B39'],
@@ -180,7 +198,7 @@ function Hogar() {
   const dark = modo === 'Sistema' ? sistema === 'dark' : modo === 'Oscuro'
   const c = dark ? oscuro : claro
   const [menu, mostrarMenu] = useState(false)
-  const [pagina, ir] = useState('Calendario')
+  const [pagina, ir] = useState('Inicio')
   const [config, verConfig] = useState(false)
   const [dia, elegirDia] = useState(18)
   const [filtro, filtrar] = useState('')
@@ -195,9 +213,7 @@ function Hogar() {
     filtrar('')
   }
   const [datos, cambiar] = useState(demo)
-  const [tipo, clasificar] = useState<Movimiento['tipo']>('gasto')
-  const [monto, escribir] = useState('')
-  const [nombre, nombrar] = useState('')
+  const [desglose, desplegar] = useState(false)
   const [detalle, seleccionar] = useState<Movimiento>()
   const [cerrada, cerrar] = useState(false)
   const id = useRef(5)
@@ -348,7 +364,11 @@ function Hogar() {
       onPress={() => abrir('Próximo pago')}
       style={{ ...caja, ...fila, paddingHorizontal: u(18), minHeight: u(73), paddingVertical: 12 }}
     >
-      <CalendarDays size={u(30)} color={c.verde} strokeWidth={1.8} />
+      <View
+        style={{ ...centro, width: u(43), height: u(43), borderRadius: 15, backgroundColor: c.menta }}
+      >
+        <CalendarDays size={u(25)} color={c.verde} strokeWidth={1.8} />
+      </View>
       <View
         style={{
           flex: 1,
@@ -389,7 +409,7 @@ function Hogar() {
               }}
               style={{
                 ...fila,
-                gap: u(12),
+                gap: u(8),
                 minHeight: u(63),
                 paddingVertical: 8,
                 borderTopWidth: i ? 1 : 0,
@@ -411,10 +431,18 @@ function Hogar() {
                 <Text style={t(16, 600)}>{m.nombre}</Text>
                 <Text style={t(14, 400, c.gris)}>{fecha(m.dia)}</Text>
               </View>
-              <Text style={t(17, 600, ingreso ? c.verde : c.tinta)}>
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={{
+                  ...t(17, 700, ingreso ? (dark ? c.verde : '#00754C') : c.tinta),
+                  maxWidth: '45%',
+                }}
+              >
                 {oculto ? '' : ingreso ? '+' : '−'}
                 {dinero(m.monto)}
               </Text>
+              <ChevronRight size={15} color={c.gris} />
             </Pressable>
           )
         })}
@@ -442,6 +470,18 @@ function Hogar() {
       'Los datos de este prototipo son ficticios. No ingreses información personal. Esta versión no guarda ni sincroniza movimientos.',
   }
   const esInicio = pagina === 'Inicio'
+  const visibles = lista.filter(
+    (m) =>
+      (!tipoLista || tipoLista === m.tipo) &&
+      m.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()),
+  )
+  const resumenVisible = resumen(visibles, mes)
+  const verTodos = () => {
+    verTipo('')
+    buscar('')
+    ir('Movimientos')
+  }
+
   const pantalla = enCal ? (
     <Calendario
       mes={mes}
@@ -471,75 +511,157 @@ function Hogar() {
         </View>
       </View>
       {esInicio && balance}
-      {(esInicio || pagina === 'Mis cuentas') && (
-        <View style={{ ...caja, padding: 16, gap: 10 }}>
+
+      {esInicio && (
+        <View style={{ ...fila, gap: 9 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: desglose }}
+            onPress={() => desplegar(!desglose)}
+            style={{ ...fila, ...centro, ...caja, flex: 1, minHeight: 49, gap: u(6), borderRadius: 15 }}
+          >
+            <Wallet color={c.verde} size={19} />
+            <Text style={t(14, 600, c.verde)}>Ver desglose</Text>
+            <ChevronDown
+              size={15}
+              color={c.verde}
+              style={{ transform: [{ rotate: desglose ? '180deg' : '0deg' }] }}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => ir('Calendario')}
+            style={{
+              ...fila,
+              ...centro,
+              backgroundColor: c.menta,
+              borderRadius: 15,
+              flex: 1,
+              minHeight: 49,
+              gap: 8,
+            }}
+          >
+            <CalendarDays color={c.verde} size={19} />
+            <Text style={t(14, 700, c.verde)}>Ver calendario</Text>
+          </Pressable>
+        </View>
+      )}
+      {((esInicio && desglose) || pagina === 'Mis cuentas') && (
+        <View style={{ ...caja, padding: 16, gap: 12 }}>
           {(
             [
-              ['Saldo total', saldo],
-              ['Pagos pendientes', -pendientes],
-              ['Ahorro reservado', -reserva],
+              ['Saldo anterior', inicial, Wallet],
+              ['Balance del mes', ingresos - gastos, ArrowLeftRight],
+              ['Saldo total', saldo, Database],
+              ['Pagos pendientes', -pendientes, CalendarDays],
+              ['Ahorro reservado', -reserva, PiggyBank],
+              ['Disponible', disponible, Check],
             ] as const
-          ).map(([k, v]) => (
-            <View key={k} style={{ ...fila, justifyContent: 'space-between' }}>
-              <Text style={t(15, 500, c.gris)}>{k}</Text>
+          ).map(([k, v, Icon]) => (
+            <View key={k} style={{ ...fila, gap: 8 }}>
+              <Icon color={c.verde} size={18} />
+              <Text style={{ ...t(15, 500, c.gris), flex: 1 }}>{k}</Text>
               <Text style={t(16, 700)}>{dinero(v)}</Text>
             </View>
           ))}
-          {pagina === 'Mis cuentas' ? (
-            <>
-              {accion('Transferir dinero', () => abrir('Transferir dinero'))}
-              <Text style={t(14, 400, c.gris)}>Cuenta principal de demostración</Text>
-            </>
-          ) : (
-            accion('Ver calendario', () => ir('Calendario'))
-          )}
+          {pagina === 'Mis cuentas' && accion('Transferir dinero', () => abrir('Transferir dinero'))}
         </View>
       )}
       {pagina === 'Movimientos' && (
         <>
-          <TextInput
-            value={busqueda}
-            onChangeText={buscar}
-            placeholder="Buscar movimiento"
-            accessibilityLabel="Buscar movimiento"
-            placeholderTextColor={c.gris}
-            style={{ ...t(16), ...caja, padding: 14 }}
-          />
-          <View style={fila}>
+          <View style={{ ...fila, ...caja, paddingHorizontal: 14, gap: 9, borderRadius: 15 }}>
+            <Search color={c.gris} size={20} />
+            <TextInput
+              value={busqueda}
+              onChangeText={buscar}
+              placeholder="Buscar movimiento"
+              accessibilityLabel="Buscar movimiento"
+              placeholderTextColor={c.gris}
+              style={{ ...t(16), flex: 1, minHeight: 50 }}
+            />
+            {!!busqueda && icono('Limpiar búsqueda', X, () => buscar(''), 18)}
+          </View>
+          <View style={{ ...fila, gap: 6 }}>
             {['', 'ingreso', 'gasto'].map((v, i) => (
               <Pressable
-                accessibilityRole="button"
                 key={v}
+                accessibilityRole="button"
+                accessibilityState={{ selected: tipoLista === v }}
                 onPress={() => verTipo(v)}
                 style={{
                   ...centro,
                   flex: 1,
                   minHeight: 44,
-                  backgroundColor: tipoLista === v ? c.menta : c.hoja,
-                  borderRadius: 16,
+                  backgroundColor: tipoLista === v ? c.verde : c.hoja,
+                  borderRadius: 22,
                 }}
               >
-                <Text style={t(15, 600, c.verde)}>{['Todos', 'Ingresos', 'Gastos'][i]}</Text>
+                <Text style={t(15, 600, tipoLista === v ? c.hoja : c.verde)}>
+                  {['Todos', 'Ingresos', 'Gastos'][i]}
+                </Text>
               </Pressable>
             ))}
           </View>
+          <LinearGradient
+            colors={['#087557', '#004232']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ padding: 16, borderRadius: 20, gap: 6 }}
+          >
+            <View style={{ ...fila, justifyContent: 'space-between' }}>
+              <Text style={t(16, 600, 'white')}>
+                {visibles.length} {visibles.length === 1 ? 'movimiento' : 'movimientos'}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={oculto ? 'Mostrar montos' : 'Ocultar montos'}
+                onPress={() => ocultar(!oculto)}
+                style={{ ...centro, width: 44, height: 44 }}
+              >
+                {oculto ? <EyeOff color="white" /> : <Eye color="white" />}
+              </Pressable>
+            </View>
+            <View style={fila}>
+              {(
+                [
+                  ['Ingresos', resumenVisible.ingresos, '#89F2C5'],
+                  ['Gastos', resumenVisible.gastos, '#FFC2B7'],
+                ] as const
+              ).map(([k, v, color], i) => (
+                <View
+                  key={k}
+                  style={{
+                    flex: 1,
+                    gap: 4,
+                    borderLeftWidth: i,
+                    borderColor: '#FFFFFF60',
+                    paddingLeft: i ? 15 : 0,
+                  }}
+                >
+                  <Text style={t(14, 600, color)}>{k}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={t(22, 700, 'white')}>
+                    {dinero(v)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </LinearGradient>
+          {historial(visibles)}
         </>
       )}
-
       {['Inicio', 'Planificar', 'Recordatorios'].includes(pagina) && proximo}
       {esInicio && (
-        <Text style={{ ...t(20, 700), marginTop: 2, marginBottom: -5 }}>Movimientos recientes</Text>
+        <>
+          <View style={{ ...fila, justifyContent: 'space-between', marginBottom: -8 }}>
+            <Text style={t(19, 700)}>Movimientos recientes</Text>
+            <Pressable accessibilityRole="button" onPress={verTodos} style={{ ...fila, minHeight: 44 }}>
+              <Text style={t(14, 700, c.verde)}>Ver todos</Text>
+              <ChevronRight size={16} color={c.verde} />
+            </Pressable>
+          </View>
+          {historial(lista.slice(0, 3))}
+        </>
       )}
-      {['Inicio', 'Movimientos'].includes(pagina) &&
-        historial(
-          esInicio
-            ? lista.slice(0, 3)
-            : lista.filter(
-                (m) =>
-                  (!tipoLista || tipoLista === m.tipo) &&
-                  m.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()),
-              ),
-        )}
       {['Análisis', 'Categorías', 'Planificar'].includes(pagina) && (
         <View style={{ ...caja, padding: 18, gap: 14 }}>
           <Text style={t(19, 700)}>
@@ -702,13 +824,19 @@ function Hogar() {
     </Modal>
   )
   const cerrarModal = () => abrir('')
-  const entrada = {
-    ...t(17),
-    backgroundColor: c.fondo,
-    borderWidth: 1,
-    borderColor: c.borde,
-    padding: 14,
-    borderRadius: 12,
+  function guardar(valores: Omit<Movimiento, 'id'>) {
+    const editando = modal === 'Editar movimiento'
+    if (editando && !detalle) return
+    const registro = { ...valores, id: editando ? detalle!.id : 'local-' + id.current++ }
+    cambiar((datos) => guardarMovimiento(datos, registro))
+    elegir(registro.mes)
+    elegirDia(registro.dia)
+    buscar('')
+    verTipo('')
+    filtrar('')
+    cerrarModal()
+    seleccionar(undefined)
+    if (!editando) ir('Calendario')
   }
   const sheet = (
     <Modal visible={!!modal} animationType="fade" transparent onRequestClose={cerrarModal}>
@@ -808,105 +936,109 @@ function Hogar() {
                 buscar('')
                 verTipo('')
                 verConfig(false)
-                nombrar('')
-                escribir('')
+                desplegar(false)
                 seleccionar(undefined)
                 ir('Inicio')
                 elegir(1)
                 ocultar(false)
               })}
-            {modal === 'Detalle del movimiento' && detalle && (
+            {detalle && (modal === 'Detalle del movimiento' || modal === 'Eliminar movimiento') && (
               <>
-                <Text style={t(18, 600)}>
-                  {detalle.nombre} · {fecha(detalle.dia)}
-                </Text>
-                <Text style={t(26, 700, c.verde)}>
-                  {detalle.tipo === 'gasto' ? 'Gasto' : 'Ingreso'} · {dinero(detalle.monto)}
-                </Text>
+                <View
+                  style={{
+                    backgroundColor: c.fondo,
+                    borderRadius: 20,
+                    padding: 18,
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <Text style={{ ...t(19, 700), textAlign: 'center' }}>{detalle.nombre}</Text>
+                  <Text style={t(15, 500, c.gris)}>
+                    {detalle.tipo === 'gasto' ? 'Gasto' : 'Ingreso'} ·{' '}
+                    {fechaTexto(detalle.mes, detalle.dia)}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={t(
+                      31,
+                      800,
+                      detalle.tipo === 'gasto' ? (dark ? '#FFA1AD' : '#AF3043') : c.verde,
+                    )}
+                  >
+                    {oculto ? '' : detalle.tipo === 'gasto' ? '−' : '+'}
+                    {dinero(detalle.monto)}
+                  </Text>
+                </View>
+                {modal === 'Detalle del movimiento' ? (
+                  <>
+                    {oculto ? (
+                      accion('Mostrar montos para editar', () => ocultar(false))
+                    ) : (
+                      <Pressable
+                        accessibilityRole="button"
+                        style={{
+                          ...fila,
+                          ...centro,
+                          minHeight: 50,
+                          gap: 10,
+                          borderRadius: 15,
+                          backgroundColor: c.verde,
+                        }}
+                        onPress={() => abrir('Editar movimiento')}
+                      >
+                        <Pencil color={c.hoja} size={19} />
+                        <Text style={t(16, 700, c.hoja)}>Editar movimiento</Text>
+                      </Pressable>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      style={{ ...fila, ...centro, minHeight: 46, gap: 9 }}
+                      onPress={() => abrir('Eliminar movimiento')}
+                    >
+                      <Trash2 size={18} color={dark ? '#FFABB4' : '#AE273E'} />
+                      <Text style={t(16, 600, dark ? '#FFABB4' : '#AE273E')}>Eliminar movimiento</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <>
+                    <Text style={t(16)}>
+                      ¿Quieres eliminar este movimiento? Los saldos se actualizarán en todas las
+                      pantallas.
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        cambiar((datos) => eliminarMovimiento(datos, detalle.id))
+                        seleccionar(undefined)
+                        cerrarModal()
+                      }}
+                      style={{ ...centro, backgroundColor: '#AE273E', borderRadius: 15, minHeight: 50 }}
+                    >
+                      <Text style={t(16, 700, 'white')}>Sí, eliminar</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => abrir('Detalle del movimiento')}
+                      style={{ ...centro, minHeight: 46 }}
+                    >
+                      <Text style={t(16, 700, c.verde)}>Cancelar</Text>
+                    </Pressable>
+                  </>
+                )}
               </>
             )}
-            {modal === 'Registrar movimiento' && (
-              <>
-                <Text style={t(15, 400, c.gris)}>
-                  Demostración · {dia} de {mesTexto}. Usa solo datos ficticios.
-                </Text>
-                <View style={{ ...fila, gap: 10 }}>
-                  {(['gasto', 'ingreso'] as const).map((v) => (
-                    <Pressable
-                      key={v}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: tipo === v }}
-                      onPress={() => clasificar(v)}
-                      style={{
-                        ...centro,
-                        flex: 1,
-                        borderRadius: 14,
-                        backgroundColor: tipo === v ? c.menta : c.fondo,
-                        minHeight: 48,
-                      }}
-                    >
-                      <Text style={t(17, 600)}>{v === 'gasto' ? 'Gasto' : 'Ingreso'}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <TextInput
-                  style={entrada}
-                  placeholderTextColor={c.gris}
-                  accessibilityLabel="Concepto"
-                  placeholder="Concepto"
-                  value={nombre}
-                  onChangeText={nombrar}
-                  maxLength={32}
-                />
-                <TextInput
-                  style={entrada}
-                  placeholderTextColor={c.gris}
-                  accessibilityLabel="Monto"
-                  placeholder="Monto en pesos"
-                  keyboardType="number-pad"
-                  maxLength={8}
-                  value={monto}
-                  onChangeText={escribir}
-                />
-                {accion(
-                  'Guardar ejemplo',
-                  () => {
-                    cambiar([
-                      {
-                        id: String(id.current++),
-                        nombre: nombre.trim(),
-                        monto: Number(monto),
-                        tipo,
-                        mes,
-                        dia,
-                      },
-                      ...datos,
-                    ])
-                    cerrarModal()
-                    filtrar('')
-                    ir('Calendario')
-                  },
-                  !!nombre.trim() && /^[1-9]\d{0,7}$/.test(monto),
-                )}
-                <View style={{ ...fila, justifyContent: 'space-around' }}>
-                  {(
-                    [
-                      ['Escáner inteligente', ScanLine],
-                      ['Transferir dinero', ArrowLeftRight],
-                    ] as const
-                  ).map(([label, Icon]) => (
-                    <Pressable
-                      key={label}
-                      accessibilityRole="button"
-                      onPress={() => abrir(label)}
-                      style={{ ...centro, minHeight: 50, flex: 1, gap: 4 }}
-                    >
-                      <Icon color={c.verde} />
-                      <Text style={t(13, 600, c.verde)}>{label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </>
+            {(modal === 'Registrar movimiento' || modal === 'Editar movimiento') && (
+              <Editor
+                key={modal}
+                actual={modal === 'Editar movimiento' ? detalle : undefined}
+                mes={mes}
+                dia={dia}
+                oscuro={dark}
+                guardar={guardar}
+                abrir={abrir}
+              />
             )}
           </ScrollView>
         </SafeAreaView>
@@ -971,9 +1103,7 @@ function Hogar() {
               accessibilityState={{ selected: pagina === label }}
               onPress={() => {
                 if (i === 2) {
-                  nombrar('')
-                  escribir('')
-                  clasificar('gasto')
+                  seleccionar(undefined)
                   abrir('Registrar movimiento')
                 } else ir(label)
               }}

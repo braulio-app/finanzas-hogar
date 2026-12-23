@@ -92,3 +92,43 @@ export const demo: Movimiento[] = [
   { id: 'm2', mes: 2, dia: 5, nombre: 'Arriendo', monto: 280000, tipo: 'gasto' },
   { id: 'm3', mes: 2, dia: 18, nombre: 'Transporte', monto: 5200, tipo: 'gasto' },
 ]
+
+export function fechaTexto(mes: number, dia: number) {
+  const f = new Date(2026, mes, dia, 12)
+  return [dia, f.getMonth() + 1, f.getFullYear()].map((n) => String(n).padStart(2, '0')).join('/')
+}
+
+export function leerFecha(texto: string) {
+  const partes = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto)
+  if (!partes) return null
+  const [, dia, m, a] = partes.map(Number)
+  const mes = (a - 2026) * 12 + m - 1
+  if (a < 1000 || m < 1 || m > 12 || dia < 1 || dia > periodo(mes).dias) return null
+  return { dia, mes }
+}
+export function guardarMovimiento(datos: Movimiento[], registro: Movimiento) {
+  const m = { ...registro, nombre: registro.nombre.trim() }
+  if (
+    !m.nombre ||
+    !m.id ||
+    !Number.isSafeInteger(m.monto) ||
+    m.monto <= 0 ||
+    m.monto > 99999999 ||
+    !Number.isInteger(m.mes) ||
+    !Number.isInteger(m.dia) ||
+    m.dia < 1 ||
+    m.dia > periodo(m.mes).dias ||
+    !['ingreso', 'gasto'].includes(m.tipo)
+  )
+    throw new Error('Movimiento inválido')
+  return datos.some((x) => x.id === m.id) ? datos.map((x) => (x.id === m.id ? m : x)) : [m, ...datos]
+}
+export const eliminarMovimiento = (datos: Movimiento[], id: string) => datos.filter((m) => m.id !== id)
+
+// Solo pesos enteros. Los puntos deben separar grupos completos de tres dígitos.
+export function montoCLP(texto: string) {
+  const valor = texto.trim().replace(/^\$\s*/, '')
+  if (!/^(?:[1-9]\d{0,7}|[1-9]\d{0,2}(?:\.\d{3}){1,2})$/.test(valor)) return null
+  const n = Number(valor.replaceAll('.', ''))
+  return n <= 99999999 ? n : null
+}

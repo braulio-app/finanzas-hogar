@@ -26,11 +26,7 @@ test('Rechaza montos inválidos', () => {
 })
 test('Rechaza totales que pierden precisión', () => {
   assert.throws(
-    () =>
-      resumen(
-        [...ejemplo, { ...ejemplo[0], monto: Number.MAX_SAFE_INTEGER }],
-        0,
-      ),
+    () => resumen([...ejemplo, { ...ejemplo[0], monto: Number.MAX_SAFE_INTEGER }], 0),
     /rango/,
   )
 })
@@ -46,18 +42,12 @@ test('Calendario de lunes a domingo y años bisiestos', () => {
 })
 test('El 18 separa importes, suma los gastos y no mezcla meses', () => {
   const d = diasDelMes(demo, 1)[17]
-  assert.deepEqual(
-    [d.ingresos, d.gastos, d.saldo, d.lista.length],
-    [50000, 36000, 14000, 3],
-  )
+  assert.deepEqual([d.ingresos, d.gastos, d.saldo, d.lista.length], [50000, 36000, 14000, 3])
   assert.equal(diasDelMes(demo, 2)[17].saldo, -5200)
   assert.equal(diasDelMes(demo, 1)[0].saldo, 0)
 })
 test('Totales y registros en la fecha elegida', () => {
-  const filas = [
-    ...demo,
-    { ...demo[0], dia: 18, mes: 1, monto: 4000, id: 'nuevo' },
-  ]
+  const filas = [...demo, { ...demo[0], dia: 18, mes: 1, monto: 4000, id: 'nuevo' }]
   const dias = diasDelMes(filas, 1)
   const mes = resumen(filas, 1)
   assert.equal(dias[17].saldo, 10000)
@@ -73,4 +63,38 @@ test('Las abreviaciones solo afectan la vista compacta', () => {
   assert.equal(cifra(800000), '800k')
   assert.equal(cifra(1250000), '1,2M')
   assert.equal(pesos(1250000), '$1.250.000')
+})
+
+import { fechaTexto, leerFecha, montoCLP, guardarMovimiento, eliminarMovimiento } from '../finanzas.ts'
+test('CLP admite miles y rechaza decimales, negativos y cifras fuera de rango', () => {
+  assert.equal(montoCLP('$ 14.000'), 14000)
+  assert.equal(montoCLP('99999999'), 99999999)
+  for (const v of ['', '0', '-10', '1.23', '1,20', '1e4', '100.000.000', '1 000'])
+    assert.equal(montoCLP(v), null)
+})
+test('Valida el día y el año antes de mover una operación', () => {
+  for (const v of ['00/03/2026', '29/02/2026', '31/04/2026', '18/13/2026'])
+    assert.equal(leerFecha(v), null)
+  for (const mes of [-1, 0, 12, 25])
+    assert.deepEqual(leerFecha(fechaTexto(mes, mes === 25 ? 29 : 20)), {
+      mes,
+      dia: mes === 25 ? 29 : 20,
+    })
+})
+test('Editar entre meses conserva la identidad y ajusta el saldo arrastrado', () => {
+  const nuevo = { id: 'demo-extra', nombre: ' Pan ', dia: 18, mes: 1, monto: 4000, tipo: 'gasto' }
+  const alta = guardarMovimiento(demo, nuevo)
+  assert.equal(alta[0].nombre, 'Pan')
+  assert.equal(diasDelMes(alta, 1)[17].saldo, 10000)
+  const cambio = guardarMovimiento(alta, { ...nuevo, mes: 2, dia: 1, tipo: 'ingreso' })
+  assert.equal(cambio.length, alta.length)
+  assert.equal(resumen(cambio, 1).saldo, resumen(demo, 1).saldo)
+  assert.equal(resumen(cambio, 2).saldo, resumen(demo, 2).saldo + 4000)
+  assert.equal(resumen(cambio, 3).saldo, resumen(demo, 3).saldo + 4000)
+  assert.deepEqual(eliminarMovimiento(cambio, nuevo.id), demo)
+  assert.equal(diasDelMes(alta, 1)[17].saldo, 10000)
+})
+test('Rechaza un movimiento incompleto sin modificar el original', () => {
+  for (const patch of [{ nombre: '  ' }, { dia: 31 }, { monto: 0 }, { monto: 1.5 }, { tipo: 'otro' }])
+    assert.throws(() => guardarMovimiento(demo, { ...demo[4], ...patch }), /inválido/)
 })
