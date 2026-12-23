@@ -70,6 +70,8 @@ import {
 } from 'lucide-react-native'
 import { Dinero, Saludo, useApertura } from './Apertura'
 import { Informes } from './Informes'
+import { abonar, planInicial, type Deuda, type Presupuesto } from './finanzas'
+import { Deudas } from './Gestion'
 import { Plan, Seccion, secciones } from './Secciones'
 import { Calendario } from './Calendario'
 import { Editor } from './Editor'
@@ -244,7 +246,10 @@ function Hogar() {
   const mesTexto = periodo(mes).titulo
   const enCal = pagina === 'Calendario'
   const pendientes = mes === 1 ? 120000 : mes === 0 ? 32000 : 0
-  const reserva = mes === 1 ? 50000 : 0
+  const [deudas, actualizar] = useState<Deuda[]>([])
+  const [planes, ajustar] = useState<Record<number, Presupuesto>>({})
+  const plan = planes[mes] ?? planInicial(mes)
+  const reserva = plan.reserva
   const disponible = saldo - pendientes - reserva
   const fecha = (d: number) =>
     String(d).padStart(2, '0') + ' ' + periodo(mes).nombre.slice(0, 3).toLowerCase()
@@ -531,6 +536,26 @@ function Hogar() {
       }}
       mes={mes}
       pendientes={pendientes}
+      deudas={
+        pagina === 'Deudas y préstamos' ? (
+          <Deudas
+            c={c}
+            deudas={deudas}
+            datos={datos}
+            fecha={fechaTexto(mes, dia)}
+            oculto={oculto}
+            privacidad={() => ocultar(!oculto)}
+            actualizar={actualizar}
+            nuevoId={() => 'deuda-' + id.current++}
+            pagar={(d, n, f) => {
+              const clave = 'local-' + id.current++
+              cambiar((prev) =>
+                prev.some((x) => x.id === clave) ? prev : abonar(prev, d, n, f, clave),
+              )
+            }}
+          />
+        ) : null
+      }
     />
   ) : enCal ? (
     <Calendario
@@ -734,7 +759,15 @@ function Hogar() {
       )}
       {pagina === 'Planificar' && (
         <>
-          <Plan c={c} lista={lista} reserva={reserva} oculto={oculto} />
+          <Plan
+            key={mes}
+            c={c}
+            lista={lista}
+            plan={plan}
+            guardar={(v) => ajustar((prev) => ({ ...prev, [mes]: v }))}
+            oculto={oculto}
+            privacidad={() => ocultar(!oculto)}
+          />
           <View style={{ ...caja, padding: 18, gap: 14 }}>
             <Text style={t(19, 700)}>Balance del mes</Text>
             {(
@@ -1014,7 +1047,11 @@ function Hogar() {
                 </View>
                 {modal === 'Detalle del movimiento' ? (
                   <>
-                    {oculto ? (
+                    {detalle.deudaId ? (
+                      <Text style={t(14, 500, c.gris)}>
+                        Abono vinculado. Al eliminarlo se restaura el importe pendiente.
+                      </Text>
+                    ) : oculto ? (
                       accion('Mostrar montos para editar', () => ocultar(false))
                     ) : (
                       <Pressable
@@ -1116,6 +1153,7 @@ function Hogar() {
         </View>
         <ScrollView
           key={pagina}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingHorizontal: u(12),

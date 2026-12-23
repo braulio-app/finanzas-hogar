@@ -16,8 +16,6 @@ import {
   ShieldCheck,
   Bell,
   ArrowLeftRight,
-  ArrowDownLeft,
-  ArrowUpRight,
   Landmark,
   UserRound,
   LockKeyhole,
@@ -26,7 +24,8 @@ import {
   Target,
   type LucideIcon,
 } from 'lucide-react-native'
-import { categoria, pesos, type Movimiento } from './finanzas'
+import { Ojo, Limites } from './Gestion'
+import { type Presupuesto, categoria, pesos, type Movimiento } from './finanzas'
 import type { Paleta } from './Informes'
 const fila = { flexDirection: 'row', alignItems: 'center', gap: 11 } as const
 const bold = { fontFamily: 'Roboto_700Bold' }
@@ -68,6 +67,14 @@ const modulos: Record<string, [LucideIcon, string, string]> = {
 export const secciones = Object.keys(modulos)
 const ayuda = [
   [
+    'Gestionar deudas',
+    'Elige Por pagar o Por cobrar. Al confirmar un abono se crea un gasto o ingreso. Si lo eliminas en Movimientos, el monto vuelve a quedar pendiente.',
+  ],
+  [
+    'Planificar el mes',
+    'En Planificar toca Editar presupuesto. Puedes fijar límites para las categorías con gastos en el mes. Solo el ahorro reservado reduce el disponible.',
+  ],
+  [
     'Registrar un movimiento',
     'Pulsa +, elige Gasto o Ingreso, completa el monto, concepto y fecha, y toca Guardar ejemplo.',
   ],
@@ -100,11 +107,22 @@ type Props = {
   privacidad: () => void
   registrar: () => void
   mes: number
+  deudas: React.ReactNode
   pendientes: number
 }
-export function Seccion({ pagina, c, oculto, navegar, privacidad, registrar, mes, pendientes }: Props) {
+export function Seccion({
+  pagina,
+  c,
+  oculto,
+  navegar,
+  privacidad,
+  registrar,
+  mes,
+  pendientes,
+  deudas,
+}: Props) {
   const [abierto, elegir] = useState(-1)
-  const [cobrar, cambiar] = useState(false)
+
   const [Icon, titulo, nota] = modulos[pagina]
   function opcion(I: LucideIcon, texto: string, fn?: () => void, detalle?: string) {
     return (
@@ -208,34 +226,7 @@ export function Seccion({ pagina, c, oculto, navegar, privacidad, registrar, mes
           {opcion(CalendarDays, 'Ver calendario', () => navegar('Calendario'))}
         </>
       )}
-      {pagina === 'Deudas y préstamos' && (
-        <>
-          <View style={fila}>
-            {['Por pagar', 'Por cobrar'].map((t, i) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: cobrar === !!i }}
-                onPress={() => cambiar(!!i)}
-                key={t}
-                style={{
-                  flex: 1,
-                  padding: 14,
-                  borderRadius: 16,
-                  backgroundColor: cobrar === !!i ? c.menta : c.hoja,
-                }}
-              >
-                <Text style={{ ...bold, color: c.verde, textAlign: 'center' }}>{t}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {opcion(
-            cobrar ? ArrowDownLeft : ArrowUpRight,
-            cobrar ? 'Sin cobros pendientes' : 'Sin deudas registradas',
-            undefined,
-            'El registro de préstamos aún no está disponible.',
-          )}
-        </>
-      )}
+      {deudas}
     </>
   )
 }
@@ -243,21 +234,25 @@ export function Seccion({ pagina, c, oculto, navegar, privacidad, registrar, mes
 export function Plan({
   c,
   lista,
-  reserva,
+  plan,
+  guardar,
   oculto,
+  privacidad,
 }: {
   c: Paleta
   lista: Movimiento[]
-  reserva: number
+  plan: Presupuesto
+  guardar: (v: Presupuesto) => void
   oculto: boolean
+  privacidad: () => void
 }) {
-  const metas: [LucideIcon, string, number, number][] = [
-    [PiggyBank, 'Ahorro reservado', reserva, 500000],
+  const categorias = [
+    ...new Set([...plan.limites.keys(), ...lista.filter((x) => x.tipo === 'gasto').map(categoria)]),
   ]
-  for (const [rubro, limite] of [
-    ['Alimentación', 100000],
-    ['Transporte', 40000],
-  ] as const) {
+  const metas: [LucideIcon, string, number, number][] = [
+    [PiggyBank, 'Ahorro reservado', plan.reserva, plan.meta],
+  ]
+  for (const [rubro, limite] of plan.limites) {
     metas.push([
       Target,
       rubro,
@@ -269,9 +264,12 @@ export function Plan({
   }
   return (
     <View style={{ padding: 18, gap: 18, backgroundColor: c.hoja, borderRadius: 21 }}>
-      <Text style={{ ...bold, color: c.tinta, fontSize: 18 }}>Metas y presupuestos</Text>
+      <View style={fila}>
+        <Text style={{ ...bold, flex: 1, color: c.tinta, fontSize: 18 }}>Metas y presupuestos</Text>
+        <Ojo c={c} privacidad={privacidad} oculto={oculto} />
+      </View>
       {metas.map(([Icon, k, n, max], i) => (
-        <View key={k} style={{ gap: 7 }}>
+        <View key={i + ':' + k} style={{ gap: 7 }}>
           <View style={fila}>
             <Icon color={c.verde} strokeWidth={1.5} size={20} />
             <Text style={{ ...bold, flex: 1, color: c.tinta }}>{k}</Text>
@@ -293,12 +291,13 @@ export function Plan({
               </View>
               <Text style={{ color: c.gris }}>
                 {pesos(n)} de {pesos(max)}
+                {i > 0 && n > max ? ' · Exceso ' + pesos(n - max) : ''}
               </Text>
             </>
           )}
         </View>
       ))}
-      <Text style={{ color: c.gris, fontSize: 13 }}>Metas y límites de ejemplo</Text>
+      {!oculto && <Limites c={c} plan={plan} guardar={guardar} categorias={categorias} />}
     </View>
   )
 }

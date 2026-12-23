@@ -101,21 +101,63 @@ test('Rechaza un movimiento incompleto sin modificar el original', () => {
 
 test('El saludo sigue la hora local al abrir', () => {
   assert.deepEqual([0, 11, 12, 19, 20, 23].map(saludoDelDia), [
-    'Buenos días', 'Buenos días', 'Buenas tardes', 'Buenas tardes', 'Buenas noches', 'Buenas noches',
+    'Buenos días',
+    'Buenos días',
+    'Buenas tardes',
+    'Buenas tardes',
+    'Buenas noches',
+    'Buenas noches',
   ])
 })
 test('La animación se estabiliza a los 650 ms, incluso para saldos negativos', () => {
-  assert.deepEqual([0, 325, 650, 900].map((ms) => contador(800, ms)), [0, 700, 800, 800])
+  assert.deepEqual(
+    [0, 325, 650, 900].map((ms) => contador(800, ms)),
+    [0, 700, 800, 800],
+  )
   assert.equal(contador(-790000, 650), -790000)
 })
 test('El informe agrupa servicios y concilia las semanas con el mes y el tipo', () => {
   const gastos = informe(demo, 1, 'gasto')
   assert.equal(gastos.total, 370000)
   assert.equal(gastos.grupos.find((g) => g.nombre === 'Servicios').monto, 29000)
-  assert.deepEqual(gastos.semanas.map((s) => s.monto), [280000, 40000, 50000, 0])
+  assert.deepEqual(
+    gastos.semanas.map((s) => s.monto),
+    [280000, 40000, 50000, 0],
+  )
   assert.equal(informe(demo, 1, 'ingreso').total, 850000)
 })
 test('El último intervalo termina en el último día real del mes', () => {
   assert.deepEqual(informe([], 25, 'gasto').semanas.at(-1), { inicio: 29, fin: 29, monto: 0 })
   assert.equal(informe(demo, 2, 'gasto').semanas.at(-1).fin, 31)
+})
+
+import { pendienteDe, abonar, planInicial } from '../finanzas.ts'
+const deuda = { id: 'd', nombre: 'Bici', cobrar: false, monto: 20000, vence: '28/02/2026' }
+test('Un abono afecta al saldo una sola vez y eliminarlo restaura el pendiente', () => {
+  const pagos = abonar(demo, deuda, 5000, '18/02/2026', 'p')
+  assert.equal(pendienteDe(deuda, pagos), 15000)
+  assert.equal(resumen(pagos, 1).saldo, 955000)
+  assert.equal(pendienteDe(deuda, eliminarMovimiento(pagos, 'p')), 20000)
+  assert.equal(pendienteDe(deuda, abonar(pagos, deuda, 15000, '01/03/2026', 'p2')), 0)
+})
+test('Cobros y pagos tienen signo opuesto y se separan por identificador', () => {
+  const prestamo = { ...deuda, cobrar: true, id: 'b' }
+  const cobro = abonar(demo, prestamo, 20000, '19/02/2026', 'c')
+  assert.equal(pendienteDe(deuda, cobro), 20000)
+  assert.equal(pendienteDe(prestamo, cobro), 0)
+  assert.equal(resumen(cobro, 1).saldo, 980000)
+})
+test('Rechaza abonos excesivos, repetidos, negativos, fraccionarios o sin fecha real', () => {
+  const datos = abonar(demo, deuda, 10000, '18/02/2026', 'p')
+  for (const n of [10001, 0, -100, 0.4]) assert.throws(() => abonar(datos, deuda, n, '18/02/2026', 'q'))
+  assert.throws(() => abonar(datos, deuda, 1, '18/02/2026', 'p'))
+  assert.throws(() => abonar(datos, deuda, 1, '29/02/2026', 'q'))
+})
+test('Los presupuestos de dos meses son independientes', () => {
+  const plan = planInicial(1)
+  plan.limites.set('Transporte', 3000)
+  const marzo = planInicial(2)
+  assert.equal(marzo.limites.get('Transporte'), 40000)
+  assert.equal(marzo.reserva, 0)
+  assert.equal(plan.reserva, 50000)
 })

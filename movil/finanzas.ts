@@ -1,4 +1,5 @@
 export type Movimiento = {
+  deudaId?: string
   id: string
   mes: number
   dia: number
@@ -172,4 +173,33 @@ export function informe(datos: Movimiento[], mes: number, tipo: Movimiento['tipo
     (a, b) => b.monto - a.monto,
   )
   return { total, grupos, semanas }
+}
+
+export type Deuda = { id: string; nombre: string; monto: number; cobrar: boolean; vence: string }
+export function pendienteDe(d: Deuda, datos: Movimiento[]) {
+  return datos.reduce((resto, m) => (m.deudaId === d.id ? resto - m.monto : resto), d.monto)
+}
+export function abonar(datos: Movimiento[], d: Deuda, monto: number, fecha: string, id: string) {
+  const dia = leerFecha(fecha)
+  if (!dia || monto > pendienteDe(d, datos) || datos.some((m) => m.id === id))
+    throw new Error('Abono inválido')
+  return guardarMovimiento(datos, {
+    ...dia,
+    id,
+    deudaId: d.id,
+    nombre: (d.cobrar ? 'Cobro · ' : 'Pago · ') + d.nombre,
+    monto,
+    tipo: d.cobrar ? 'ingreso' : 'gasto',
+  })
+}
+export type Presupuesto = { meta: number; reserva: number; limites: Map<string, number> }
+export function planInicial(mes: number): Presupuesto {
+  return {
+    meta: 500000,
+    reserva: mes === 1 ? 50000 : 0,
+    limites: new Map([
+      ['Alimentación', 100000],
+      ['Transporte', 40000],
+    ]),
+  }
 }
