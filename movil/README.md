@@ -1,6 +1,6 @@
 # Finanzas del Hogar · prototipo móvil
 
-![Inicio y menú en la vista de desarrollo](docs/inicio-menu.png)
+[Referencia anterior de Inicio y menú](docs/inicio-menu.png)
 
 Proyecto independiente con React Native y Expo para Android e iOS. La captura se obtuvo en Chromium con dos vistas de 390 × 748. Las barras de sistema, los márgenes y las fuentes deben verificarse en teléfonos reales.
 
@@ -10,9 +10,9 @@ Desde esta carpeta con Node 24 y npm, ejecuta `npm ci`, luego `npm run check` y 
 
 ## Límites de la demostración
 
-- Usa exclusivamente datos ficticios. El ejemplo comienza el 15 de enero de 2026. El arriendo de $324.300 aparece en Movimientos y completa los gastos de $370.000. La luz es un pago futuro.
-- El botón + agrega un ejemplo al día 15 del mes seleccionado de 2026. Al recargar se pierden los cambios. El ojo oculta las cifras de la vista. Apariencia permite elegir Sistema, Claro u Oscuro.
-- Las pantallas secundarias ilustran el recorrido. La cuenta, el cierre de sesión y las copias son demostraciones. No hay conexión a Firebase, almacenamiento financiero, notificaciones reales ni sincronización.
+- Usa exclusivamente datos ficticios. La vista inicial es el calendario del 18 de febrero de 2026. Al pulsar un día se ven el detalle, los ingresos, los gastos y el balance. Los importes compactos en k y M se truncan a una cifra decimal. Los cálculos utilizan pesos enteros. El arriendo de $324.300 aparece en Movimientos y completa los gastos de $370.000. La luz es un pago futuro.
+- El botón + agrega un ejemplo al día seleccionado en el calendario. Las tarjetas de ingresos y gastos filtran el detalle del día. Al recargar se pierden los cambios. El ojo oculta las cifras de la vista. Apariencia permite elegir Sistema, Claro u Oscuro.
+- Las pantallas secundarias ilustran el recorrido. La cuenta, el cierre de sesión y las copias son demostraciones. Obtener Premium muestra una propuesta sin compras ni cobros. Los pagos previstos y el ahorro reservado son ejemplos fijos. El saldo total incluye el saldo anterior y el disponible descuenta compromisos y reservas. No hay conexión a Firebase, almacenamiento financiero, notificaciones reales ni sincronización.
 - Pendiente antes de publicar en tiendas: revisar dependencias, comprobar accesibilidad y teclado en equipos reales, integrar autenticación y almacenamiento privado, validar el aislamiento entre cuentas y preparar compilaciones firmadas.
 
 En la revisión inicial, npm audit informó de siete alertas moderadas y ninguna alta o crítica. Revisar las cadenas de dependencias de Expo (minimatch) y del procesamiento de SVG (css-what) antes de conectar datos reales. Los iconos actuales vienen incluidos en la app. Volver a ejecutar `npm audit` al actualizar el SDK.
