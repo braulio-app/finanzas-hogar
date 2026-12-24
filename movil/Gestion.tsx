@@ -1,3 +1,4 @@
+import { useDinero } from './Divisa'
 import React, { useState } from 'react'
 import { Text, View, Pressable, TextInput } from 'react-native'
 import { ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Pencil, Trash2 } from 'lucide-react-native'
@@ -5,8 +6,6 @@ import type { Paleta } from './Informes'
 import {
   fechaTexto,
   leerFecha,
-  montoCLP,
-  pesos,
   pendienteDe,
   type Movimiento,
   type Deuda,
@@ -15,7 +14,7 @@ import {
 const fila = { flexDirection: 'row', alignItems: 'center', gap: 8 } as const
 const bold = { fontFamily: 'Roboto_700Bold' }
 type Base = { c: Paleta; oculto: boolean; privacidad: () => void }
-export function controles(c: Paleta) {
+export function controles(c: Paleta, moneda = 'CLP', decimal = false) {
   function boton(label: string, fn: () => void, activo = true, sec = false, peligro = false) {
     return (
       <Pressable
@@ -57,13 +56,17 @@ export function controles(c: Paleta) {
         <TextInput
           accessibilityLabel={label}
           value={v}
-          placeholder={tipo === 'fecha' ? 'DD/MM/AAAA' : tipo === 'monto' ? '$ CLP' : undefined}
+          placeholder={tipo === 'fecha' ? 'DD/MM/AAAA' : tipo === 'monto' ? moneda : undefined}
           placeholderTextColor={c.gris}
           selectTextOnFocus={tipo !== 'texto'}
           returnKeyType="done"
           autoCorrect={false}
           keyboardType={
-            tipo === 'texto' ? 'default' : tipo === 'decimal' ? 'decimal-pad' : 'number-pad'
+            tipo === 'texto'
+              ? 'default'
+              : tipo === 'decimal' || (decimal && tipo === 'monto')
+                ? 'decimal-pad'
+                : 'number-pad'
           }
           maxLength={tipo === 'texto' ? 36 : tipo === 'fecha' ? 10 : 18}
           style={{
@@ -113,11 +116,12 @@ type Props = Base & {
   fecha: string
   actualizar: (ds: Deuda[]) => void
   nuevoId: () => string
-  pagar: (d: Deuda, n: number, f: string) => void
+  pagar: (d: Deuda, n: number, f: string) => boolean
 }
 export function Deudas(p: Props) {
   const { c, oculto, deudas, datos, actualizar } = p
-  const { campo, boton } = controles(c)
+  const { importe: importeMoneda, leer, editar: valorEditable, ayuda, moneda, decimal } = useDinero()
+  const { campo, boton } = controles(c, moneda, decimal)
   const [cobrar, tab] = useState(p.prestamo)
   const [hist, mostrar] = useState(false)
   type Modo = '' | 'editar' | 'alta' | 'borrar' | 'pago'
@@ -132,7 +136,7 @@ export function Deudas(p: Props) {
     .map((x) => ({ x, falta: pendienteDe(x, datos) }))
   const lista = todas.filter((x) => (hist ? x.falta === 0 : x.falta > 0))
   const total = todas.reduce((s, { falta }) => s + falta, 0)
-  const n = montoCLP(valor),
+  const n = leer(valor),
     pago = modo === 'pago'
   const resto = d ? pendienteDe(d, datos) : 0
   const valido = !!(n && leerFecha(fecha) && (pago ? n <= resto : nombre.trim()))
@@ -142,7 +146,7 @@ export function Deudas(p: Props) {
     : pago && n && n > resto
       ? 'El abono supera el pendiente.'
       : !n && valor
-        ? 'Ingresa de $1 a $99.999.999, sin decimales.'
+        ? ayuda
         : ''
   const enviado = React.useRef(false)
   function abrir(m: Modo, x?: Deuda) {
@@ -150,14 +154,18 @@ export function Deudas(p: Props) {
     modoNuevo(m)
     elegir(x?.id ?? '')
     nom(x?.nombre ?? '')
-    val(x ? String(m === 'pago' ? pendienteDe(x, datos) : x.monto) : '')
+    val(x ? valorEditable(m === 'pago' ? pendienteDe(x, datos) : x.monto) : '')
     dia(m === 'pago' ? p.fecha : (x?.vence ?? p.fecha))
   }
   function guardar() {
     if (!n || !valido || enviado.current) return
     enviado.current = true
-    if (pago && d) p.pagar(d, n, fecha)
-    else {
+    if (pago && d) {
+      if (!p.pagar(d, n, fecha)) {
+        enviado.current = false
+        return
+      }
+    } else {
       const fila = {
         prestamo: p.prestamo,
         id: d?.id ?? p.nuevoId(),
@@ -217,7 +225,7 @@ export function Deudas(p: Props) {
               numberOfLines={1}
               style={{ ...bold, fontSize: 28, color: c.tinta }}
             >
-              {oculto ? '••••••' : pesos(total)}
+              {oculto ? '••••••' : importeMoneda(total)}
             </Text>
           </View>
           <Ojo
@@ -260,7 +268,7 @@ export function Deudas(p: Props) {
           {modo === 'borrar' ? (
             <>
               <Text style={{ color: c.tinta }}>
-                {nombre} · {d && pesos(d.monto)}
+                {nombre} · {d && importeMoneda(d.monto)}
               </Text>
               {boton(
                 'Sí, eliminar',
@@ -277,7 +285,7 @@ export function Deudas(p: Props) {
             <>
               {pago ? (
                 <Text style={{ color: c.tinta }}>
-                  {nombre} · Pendiente {pesos(resto)}
+                  {nombre} · Pendiente {importeMoneda(resto)}
                 </Text>
               ) : (
                 campo(p.prestamo ? 'Persona' : 'Concepto', nombre, nom, 'texto')
@@ -295,10 +303,10 @@ export function Deudas(p: Props) {
                 >
                   <Text style={{ color: c.verde, ...bold }}>
                     {cobrar ? 'Ingreso +' : 'Gasto −'}
-                    {pesos(n)}
+                    {importeMoneda(n)}
                   </Text>
                   <Text style={{ color: c.tinta }}>
-                    {resto === n ? 'Quedará saldado' : 'Quedará pendiente ' + pesos(resto - n)}
+                    {resto === n ? 'Quedará saldado' : 'Quedará pendiente ' + importeMoneda(resto - n)}
                   </Text>
                 </View>
               ) : !pago ? (
@@ -353,15 +361,15 @@ export function Deudas(p: Props) {
               {!oculto && (
                 <>
                   <Text style={{ ...bold, color: c.tinta }}>
-                    {falta ? 'Pendiente ' + pesos(falta) : 'Saldado'}
-                    {sinPagos ? '' : ' · Total ' + pesos(x.monto)}
+                    {falta ? 'Pendiente ' + importeMoneda(falta) : 'Saldado'}
+                    {sinPagos ? '' : ' · Total ' + importeMoneda(x.monto)}
                   </Text>
                   {!sinPagos &&
                     datos
                       .filter((m) => m.deudaId === x.id)
                       .map((m) => (
                         <Text key={m.id} style={{ color: c.gris }}>
-                          {fechaTexto(m.mes, m.dia)} · {pesos(m.monto)}
+                          {fechaTexto(m.mes, m.dia)} · {importeMoneda(m.monto)}
                         </Text>
                       ))}
                   {!sinPagos && (
@@ -405,7 +413,8 @@ export function Limites({
   categorias: string[]
   children?: React.ReactNode
 }) {
-  const { campo, boton } = controles(c)
+  const { leer, editar: valorEditable, ayuda, moneda, decimal } = useDinero()
+  const { campo, boton } = controles(c, moneda, decimal)
   const [editar, set] = useState(false)
   const [meta, m] = useState(''),
     [ahorro, a] = useState('')
@@ -417,9 +426,16 @@ export function Limites({
         {boton(
           'Editar presupuesto',
           () => {
-            m(String(plan.meta))
-            a(String(plan.reserva))
-            l(new Map(categorias.map((k) => [k, String(plan.limites.get(k) ?? '')])))
+            m(plan.meta ? valorEditable(plan.meta) : '')
+            a(valorEditable(plan.reserva))
+            l(
+              new Map(
+                categorias.map((k) => [
+                  k,
+                  plan.limites.has(k) ? valorEditable(plan.limites.get(k)!) : '',
+                ]),
+              ),
+            )
             set(true)
           },
           true,
@@ -427,13 +443,14 @@ export function Limites({
         )}
       </>
     )
-  const objetivo = montoCLP(meta),
-    reserva = ahorro.trim() === '0' ? 0 : montoCLP(ahorro)
+  const objetivo = meta.trim() ? leer(meta) : 0,
+    reserva = /^(0|0[.,]0{1,2})$/.test(ahorro.trim()) ? 0 : leer(ahorro)
   const valores = new Map<string, number>()
   for (const [k, s] of limites) {
-    if (s.trim()) valores.set(k, montoCLP(s) ?? 0)
+    if (s.trim()) valores.set(k, leer(s) ?? 0)
   }
-  const ok = !!objetivo && reserva !== null && ![...valores.values()].includes(0)
+  const metaValida = objetivo !== null && (objetivo > 0 || !reserva)
+  const ok = metaValida && reserva !== null && ![...valores.values()].includes(0)
   return (
     <>
       {campo('Meta de ahorro', meta, m)}
@@ -445,18 +462,18 @@ export function Limites({
       {[...limites].map(([k, s]) => campo('Límite · ' + k, s, (v) => l(new Map(limites).set(k, v))))}
       {!ok && (
         <Text style={{ color: c.gris }}>
-          {!objetivo
-            ? 'Revisa la meta.'
+          {!metaValida
+            ? 'Indica una meta si vas a reservar dinero.'
             : reserva === null
               ? 'Revisa la reserva.'
               : 'Revisa el límite de ' + [...valores].find(([, v]) => !v)?.[0] + '.'}{' '}
-          Usa pesos enteros hasta $99.999.999.
+          {ayuda}
         </Text>
       )}
       {boton(
         'Guardar presupuesto',
         () => {
-          if (ok && objetivo && reserva !== null) {
+          if (ok && objetivo !== null && reserva !== null) {
             guardar({ meta: objetivo, reserva, limites: valores })
             set(false)
           }

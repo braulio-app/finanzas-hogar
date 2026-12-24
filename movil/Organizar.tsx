@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
-import { Target, Plane, House, Car, Check, Tag, Repeat2 } from 'lucide-react-native'
-import Svg, { Rect, Path } from 'react-native-svg'
+import { Target, Check, Tag, Repeat2 } from 'lucide-react-native'
+import { iconos } from './Iconos'
+import { Selector } from './Monedas'
+import { useDinero } from './Divisa'
 import { pasteles, type Paleta } from './tema'
 import {
   leerAhorro,
   mostrarAhorro,
   ocurrencia,
   fechaTexto,
-  pesos,
+  unidad,
+  editable,
   normalizar,
   type Moneda,
   type Movimiento,
@@ -18,7 +21,59 @@ import { rubros } from './Editor'
 
 type Base = { c: Paleta; oculto: boolean; privacidad: () => void }
 const fila = { flexDirection: 'row', alignItems: 'center', gap: 10 } as const
-const iconos = { Objetivo: Target, Viaje: Plane, Casa: House, Auto: Car }
+const colores = [
+  ...pasteles,
+  '#B5E4FE',
+  '#C2A3CD',
+  '#EEC9E8',
+  '#FCEDDA',
+  '#F8D4E2',
+  '#E6F3F9',
+  '#C5D7CB',
+  '#CFE2E8',
+  '#D0D2DF',
+  '#BBBABF',
+  '#F2D1CC',
+  '#EDDBDB',
+  '#78E9B4',
+  '#FBAF80',
+  '#A3BBFD',
+  '#EEE193',
+  '#F89BB1',
+  '#A5CEC4',
+]
+const nombres = [
+  'Turquesa',
+  'Rosa',
+  'Amarillo',
+  'Lila',
+  'Verde',
+  'Celeste',
+  'Coral',
+  'Malva',
+  'Melocotón',
+  'Agua',
+  'Salmón',
+  'Lavanda',
+  'Cielo',
+  'Orquídea',
+  'Algodón',
+  'Crema',
+  'Pétalo',
+  'Hielo',
+  'Salvia',
+  'Niebla',
+  'Perla',
+  'Gris',
+  'Arcilla',
+  'Arena',
+  'Menta',
+  'Naranja',
+  'Azul',
+  'Limón',
+  'Frambuesa',
+  'Eucalipto',
+]
 export type Meta = {
   id: string
   nombre: string
@@ -28,6 +83,7 @@ export type Meta = {
   lugar: string
   icono: keyof typeof iconos
   color: string
+  historial: number[]
 }
 function estilos(c: Paleta) {
   return {
@@ -44,111 +100,12 @@ function estilos(c: Paleta) {
     ...controles(c),
   }
 }
-function Bandera({ moneda }: { moneda: Moneda }) {
-  const chile = moneda === 'CLP'
-  return (
-    <Svg width={39} height={26} viewBox="0 0 39 26">
-      <Rect width={39} height={26} fill="#fff" />
-      {chile ? (
-        <Rect width={39} height={13} y={13} fill="#D52B1E" />
-      ) : (
-        Array.from({ length: 7 }, (_, i) => (
-          <Rect key={i} width={39} height={2} y={i * 4} fill="#BD2438" />
-        ))
-      )}
-      <Rect width={chile ? 13 : 17} height={chile ? 13 : 14} fill="#243D82" />
-      {chile ? (
-        <Path d="M6.5 2L7.6 5.3H11L8.2 7.4L9.3 10.7L6.5 8.6L3.7 10.7L4.8 7.4L2 5.3H5.4Z" fill="white" />
-      ) : (
-        Array.from({ length: 50 }, (_, i) => (
-          <Rect
-            key={i}
-            x={1 + (i % 11 < 6 ? i % 11 : (i % 11) - 5.5) * 2.8}
-            y={0.8 + Math.floor(i / 11) * 2.9 + (i % 11 < 6 ? 0 : 1.45)}
-            width={0.85}
-            height={0.85}
-            fill="#fff"
-          />
-        ))
-      )}
-    </Svg>
-  )
-}
-const editable = (n: number, m: Moneda) =>
-  m === 'CLP' ? String(n) : Math.floor(n / 100) + ',' + String(n % 100).padStart(2, '0')
-export function Monedas(
-  props: Base & { fondos: Record<Moneda, number>; guardar: (m: Moneda, n: number) => void },
-) {
-  const { c, oculto, fondos, guardar } = props
-  const { titulo, caja, nota, campo, boton } = estilos(c)
-  const [actual, elegir] = useState<Moneda>()
-  const [texto, escribir] = useState('')
-  const valor = actual ? leerAhorro(texto, actual) : null
-  return (
-    <>
-      <View style={fila}>
-        <Text style={{ ...nota, flex: 1 }}>
-          Saldos manuales por moneda. No cambian el saldo de Inicio.
-        </Text>
-        <Ojo {...props} />
-      </View>
-      {(['CLP', 'USD'] as const).map((m) => (
-        <View key={m} style={caja}>
-          <View style={fila}>
-            <Bandera moneda={m} />
-            <Text style={{ ...titulo, flex: 1 }}>
-              {m === 'CLP' ? 'Pesos chilenos' : 'Dólares de EE. UU.'}
-            </Text>
-            <Text style={nota}>{m}</Text>
-          </View>
-          <Text style={{ ...titulo, fontSize: 26 }}>
-            {oculto ? '••••••' : mostrarAhorro(fondos[m], m)}
-          </Text>
-          {!oculto &&
-            (actual === m ? (
-              <>
-                {campo('Ahorro en ' + m, texto, escribir, m === 'CLP' ? 'monto' : 'decimal')}
-                {valor === null && (
-                  <Text style={nota}>
-                    {m === 'CLP'
-                      ? 'Escribe pesos enteros.'
-                      : 'Usa hasta dos decimales, sin separar miles.'}
-                  </Text>
-                )}
-                {boton(
-                  'Guardar saldo',
-                  () => {
-                    if (valor !== null) {
-                      guardar(m, valor)
-                      elegir(undefined)
-                    }
-                  },
-                  valor !== null,
-                )}
-                {boton('Cancelar', () => elegir(undefined), true, true)}
-              </>
-            ) : (
-              boton(
-                'Actualizar ' + m,
-                () => {
-                  escribir(editable(fondos[m], m))
-                  elegir(m)
-                },
-                true,
-                true,
-              )
-            ))}
-        </View>
-      ))}
-    </>
-  )
-}
-
 type MetasProps = Base & { metas: Meta[]; guardar: (ms: Meta[]) => void; nuevoId: () => string }
 export function Metas(props: MetasProps) {
   const { metas, guardar, nuevoId, c, oculto } = props
   const { titulo, caja, nota, boton } = estilos(c)
   const [editar, elegir] = useState<Meta | null>()
+  const [detalle, mostrar] = useState('')
   if (editar !== undefined)
     return (
       <FormularioMeta
@@ -229,6 +186,19 @@ export function Metas(props: MetasProps) {
                         ? '¡Ya llegaste a la mitad!'
                         : 'Cada aporte cuenta.'}
                 </Text>
+                {!!m.historial.length &&
+                  boton(
+                    detalle === m.id ? 'Cerrar historial' : 'Historial de aportes',
+                    () => mostrar(detalle === m.id ? '' : m.id),
+                    true,
+                    true,
+                  )}
+                {detalle === m.id &&
+                  m.historial.map((n, i) => (
+                    <Text key={i} style={nota}>
+                      {n > 0 ? 'Aporte' : 'Retiro'} · {importe(Math.abs(n))}
+                    </Text>
+                  ))}
                 {boton('Actualizar meta', () => elegir(m), true, true)}
               </>
             )}
@@ -252,9 +222,13 @@ function FormularioMeta({
   cancelar: () => void
   quitar: () => void
 }) {
-  const { caja, campo, boton, titulo, nota } = estilos(c)
+  const { caja, boton, titulo, nota } = estilos(c)
   const [nombre, nombrar] = useState(meta?.nombre ?? '')
-  const [moneda, cambiar] = useState<Moneda>(meta?.moneda ?? 'CLP')
+  const { moneda: activa } = useDinero()
+  const [moneda, cambiar] = useState<Moneda>(meta?.moneda ?? activa)
+  const [mas, verMas] = useState(false)
+  const [tonos, verTonos] = useState(false)
+  const { campo } = controles(c, moneda)
   const [total, fijar] = useState(meta ? editable(meta.objetivo, moneda) : '')
   const [tengo, anotar] = useState(meta ? editable(meta.ahorro, moneda) : '0')
   const [lugar, situar] = useState(meta?.lugar ?? '')
@@ -263,7 +237,7 @@ function FormularioMeta({
   const [borrar, confirmar] = useState(false)
   const objetivo = leerAhorro(total, moneda),
     ahorro = leerAhorro(tengo, moneda)
-  const tipo = moneda === 'CLP' ? 'monto' : 'decimal'
+  const tipo = unidad(moneda) === 1 ? 'monto' : 'decimal'
   const chip = (activo: boolean) =>
     ({
       minWidth: 48,
@@ -280,33 +254,28 @@ function FormularioMeta({
     <View style={caja}>
       <Text style={titulo}>{meta ? 'Actualizar meta' : 'Nueva meta'}</Text>
       {campo('Nombre de la meta', nombre, nombrar, 'texto')}
-      <View style={fila}>
-        {(['CLP', 'USD'] as const).map((m) => (
-          <Pressable
-            key={m}
-            accessibilityRole="button"
-            accessibilityState={{ selected: m === moneda }}
-            onPress={() => {
-              if (m !== moneda) {
-                cambiar(m)
-                fijar('')
-                anotar('0')
-              }
-            }}
-            style={{ ...fila, ...chip(m === moneda), flex: 1 }}
-          >
-            <Bandera moneda={m} />
-            <Text style={nota}>{m}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {meta ? (
+        <Text style={nota}>{moneda} · Importe de la meta</Text>
+      ) : (
+        <Selector
+          c={c}
+          valor={moneda}
+          cambiar={(m) => {
+            if (m !== moneda) {
+              cambiar(m)
+              fijar('')
+              anotar('0')
+            }
+          }}
+        />
+      )}
       {campo('Total a ahorrar', total, fijar, tipo)}
       {campo('Ya tengo', tengo, anotar, tipo)}
       <Text style={nota}>
         {objetivo && ahorro !== null
           ? 'Faltan ' + mostrarAhorro(Math.max(0, objetivo - ahorro), moneda)
-          : moneda === 'CLP'
-            ? 'Usa pesos enteros.'
+          : unidad(moneda) === 1
+            ? 'Usa importes enteros.'
             : 'Hasta dos decimales, sin separar miles.'}
       </Text>
       {campo('Dónde ahorro (opcional)', lugar, situar, 'texto')}
@@ -324,36 +293,43 @@ function FormularioMeta({
       </View>
       <Text style={nota}>Ícono y color</Text>
       <View style={{ ...fila, flexWrap: 'wrap' }}>
-        {(Object.keys(iconos) as Meta['icono'][]).map((k) => {
-          const I = iconos[k]
-          return (
-            <Pressable
-              key={k}
-              accessibilityRole="button"
-              accessibilityLabel={k}
-              accessibilityState={{ selected: icono === k }}
-              onPress={() => elegir(k)}
-              style={{ ...chip(icono === k), backgroundColor: icono === k ? color : c.fondo }}
-            >
-              <I color={icono === k ? '#142121' : c.gris} />
-            </Pressable>
-          )
-        })}
+        {(Object.keys(iconos) as Meta['icono'][])
+          .filter((k, i) => mas || i < 4 || k === icono)
+          .map((k) => {
+            const I = iconos[k]
+            return (
+              <Pressable
+                key={k}
+                accessibilityRole="button"
+                accessibilityLabel={k}
+                accessibilityState={{ selected: icono === k }}
+                onPress={() => elegir(k)}
+                style={{ ...chip(icono === k), backgroundColor: icono === k ? color : c.fondo }}
+              >
+                <I color={icono === k ? '#142121' : c.gris} />
+              </Pressable>
+            )
+          })}
       </View>
+      {boton(mas ? 'Mostrar menos' : 'Ver 80 íconos', () => verMas(!mas), true, true)}
       <View style={{ ...fila, flexWrap: 'wrap' }}>
-        {['Turquesa', 'Rosa', 'Amarillo', 'Lila', 'Verde', 'Celeste'].map((n, i) => (
-          <Pressable
-            key={n}
-            accessibilityRole="button"
-            accessibilityLabel={n}
-            accessibilityState={{ selected: color === pasteles[i] }}
-            onPress={() => pintar(pasteles[i])}
-            style={{ ...chip(false), backgroundColor: pasteles[i], borderRadius: 25 }}
-          >
-            {color === pasteles[i] && <Check color="#142121" />}
-          </Pressable>
-        ))}
+        {nombres.map(
+          (n, i) =>
+            (tonos || i < 6 || colores[i] === color) && (
+              <Pressable
+                key={n}
+                accessibilityRole="button"
+                accessibilityLabel={n}
+                accessibilityState={{ selected: color === colores[i] }}
+                onPress={() => pintar(colores[i])}
+                style={{ ...chip(false), backgroundColor: colores[i], borderRadius: 25 }}
+              >
+                {color === colores[i] && <Check color="#142121" />}
+              </Pressable>
+            ),
+        )}
       </View>
+      {boton(tonos ? 'Ocultar colores' : 'Ver 30 colores', () => verTonos(!tonos), true, true)}
       {boton(
         'Guardar meta',
         () => {
@@ -363,6 +339,10 @@ function FormularioMeta({
               moneda,
               objetivo,
               ahorro,
+              historial:
+                ahorro === (meta?.ahorro ?? 0)
+                  ? (meta?.historial ?? [])
+                  : [ahorro - (meta?.ahorro ?? 0), ...(meta?.historial ?? [])],
               lugar: lugar.trim(),
               icono,
               color,
@@ -461,6 +441,7 @@ export function Recurrentes(
     quitar: (p: Movimiento) => void
   },
 ) {
+  const { importe } = useDinero()
   const { c, oculto, plantillas, datos, mes, nuevo, registrar, quitar } = props
   const { caja, nota, titulo, boton } = estilos(c)
   const [accion, elegir] = useState('')
@@ -486,7 +467,7 @@ export function Recurrentes(
               {p.tipo === 'gasto' ? 'Gasto' : 'Ingreso'} · {p.cuenta} ·{' '}
               {m ? fechaTexto(mes, m.dia) : 'Desde ' + fechaTexto(p.mes, p.dia)}
             </Text>
-            <Text style={titulo}>{oculto ? '••••••' : pesos(p.monto)}</Text>
+            <Text style={titulo}>{oculto ? '••••••' : importe(p.monto)}</Text>
             {borrar ? (
               <>
                 <Text style={nota}>Se conservan los movimientos registrados.</Text>

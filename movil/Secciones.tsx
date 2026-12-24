@@ -1,44 +1,14 @@
+import { buscarAyuda } from './guia'
+import { useDinero } from './Divisa'
 import { useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Text, Pressable, TextInput } from 'react-native'
 import { PiggyBank, Target, ChevronDown, ShieldCheck, type LucideIcon } from 'lucide-react-native'
-import { type Movimiento, type Presupuesto, pesos, categoria } from './finanzas'
+import { type Movimiento, type Presupuesto, categoria } from './finanzas'
 import type { Paleta } from './tema'
 import { Ojo, Limites } from './Gestion'
 const fila = { flexDirection: 'row', alignItems: 'center', gap: 10 } as const
 const bold = { fontFamily: 'Roboto_700Bold' }
 export const secciones = ['Ayuda y aprendizaje', 'Seguridad y privacidad']
-const ayuda = [
-  [
-    'Registrar un movimiento',
-    'Toca +, elige gasto o ingreso y completa el monto, el concepto y la fecha. Puedes cambiar la categoría sugerida.',
-  ],
-  [
-    'Entender el saldo',
-    'El disponible es el saldo total menos los pagos pendientes del mes y el ahorro reservado. Ver desglose muestra cada importe.',
-  ],
-  [
-    'Leer el calendario',
-    'Verde indica ingresos, rojo indica gastos y naranja indica pagos pendientes. Toca un día para ver las cifras exactas o el mes para cambiar de período.',
-  ],
-  [
-    'Programar un pago',
-    'Abre la campana o el calendario. Al marcar un pago como realizado se registra un solo gasto, con la fecha indicada.',
-  ],
-  ['Mover dinero', 'En Mis cuentas crea otra cuenta para transferir. El saldo total se mantiene.'],
-  [
-    'Gestionar deudas y préstamos',
-    'Registra el importe pendiente. Cada abono genera un movimiento en Principal. Para corregirlo, elimina ese movimiento y vuelve a registrarlo.',
-  ],
-  ['Comparar gastos', 'En Análisis elige una categoría o una semana para ver sus movimientos.'],
-  [
-    'Planificar el mes',
-    'En Presupuestos fija tu reserva y los límites por categoría. Inicio destaca la categoría con mayor porcentaje usado.',
-  ],
-  [
-    'Escáner inteligente',
-    'Toca +, Gasto y Escáner inteligente. En la web puedes leer una foto de prueba. Si coinciden el comercio, la fecha y el monto de otro gasto, revisa la boleta antes de guardar.',
-  ],
-]
 export function Seccion({
   pagina,
   c,
@@ -50,6 +20,8 @@ export function Seccion({
   oculto: boolean
   privacidad: () => void
 }) {
+  const [consulta, buscar] = useState('')
+  const ayuda = buscarAyuda(consulta)
   const [abierto, elegir] = useState(-1)
   const titulo = { ...bold, color: c.tinta, fontSize: 18 }
   const caja = { backgroundColor: c.hoja, borderRadius: 18, padding: 16, gap: 10 }
@@ -72,6 +44,22 @@ export function Seccion({
   return (
     <>
       <Text style={titulo}>Guía rápida</Text>
+      <Text style={{ color: c.gris }}>Guía local · Sin acceso a tus datos</Text>
+      <TextInput
+        accessibilityLabel="Buscar ayuda"
+        value={consulta}
+        maxLength={120}
+        placeholder="¿Cómo cambio de moneda?"
+        placeholderTextColor={c.gris}
+        onChangeText={(v) => {
+          buscar(v)
+          elegir(v.trim() ? 0 : -1)
+        }}
+        style={{ ...caja, color: c.tinta, fontSize: 16, borderWidth: 1, borderColor: c.borde }}
+      />
+      {!ayuda.length && (
+        <Text style={{ color: c.gris }}>No encontré ese tema. Prueba con «saldo» o «moneda».</Text>
+      )}
       {ayuda.map(([k, v], i) => (
         <Pressable
           key={k}
@@ -109,6 +97,7 @@ export function Plan({
   oculto: boolean
   privacidad: () => void
 }) {
+  const { importe: importeMoneda } = useDinero()
   const gastos = new Map<string, number>()
   for (const item of lista) {
     if (item.tipo !== 'gasto') continue
@@ -137,17 +126,20 @@ export function Plan({
           {metas.map(([Icon, k, n, max], i) => {
             const ahorro = i === 0
             const exceso = !ahorro && n > max
-            const color = exceso ? '#CB4B56' : ahorro ? '#E7B336' : c.verde
-            const porcentaje = (n / max) * 100
+            const color =
+              !ahorro && n >= max ? '#CB4B56' : ahorro || n >= max * 0.8 ? '#E7B336' : c.verde
+            const porcentaje = max ? (n / max) * 100 : 0
             const estado = ahorro
-              ? n >= max
-                ? 'Meta lograda'
-                : 'Faltan ' + pesos(max - n)
+              ? !max
+                ? 'Sin meta'
+                : n >= max
+                  ? 'Meta lograda'
+                  : 'Faltan ' + importeMoneda(max - n)
               : exceso
-                ? 'Exceso ' + pesos(n - max)
+                ? 'Exceso ' + importeMoneda(n - max)
                 : n === max
                   ? 'Límite alcanzado'
-                  : 'Quedan ' + pesos(max - n)
+                  : 'Quedan ' + importeMoneda(max - n)
             return (
               <View key={i + ':' + k} style={{ gap: 8 }}>
                 <View style={fila}>
@@ -169,8 +161,11 @@ export function Plan({
                 </View>
                 <View style={{ ...fila, flexWrap: 'wrap', justifyContent: 'space-between', gap: 5 }}>
                   <Text style={{ color: c.gris, fontSize: 13 }}>
-                    {pesos(n)} de {pesos(max)}
+                    {importeMoneda(n)} de {importeMoneda(max)}
                   </Text>
+                  {!ahorro && n >= max * 0.8 && n < max && (
+                    <Text style={{ color: c.gris }}>Cerca del límite</Text>
+                  )}
                   <Text style={{ ...bold, color: exceso ? c.tinta : c.verde, fontSize: 13 }}>
                     {estado}
                   </Text>

@@ -1,3 +1,4 @@
+import { useDinero } from './Divisa'
 import React from 'react'
 import { View, Text, Pressable, useWindowDimensions } from 'react-native'
 import {
@@ -10,7 +11,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react-native'
 import { LinearGradient } from 'expo-linear-gradient'
-import { periodo, diasDelMes, pesos, cifra, type Movimiento } from './finanzas'
+import { hoyDemo, periodo, diasDelMes, cifra, type Movimiento } from './finanzas'
 import type { Paleta } from './tema'
 type Props = {
   c: Paleta
@@ -60,11 +61,11 @@ export function Calendario({
     dias.filter((d) => d.ingresos && d.gastos).map((d) => Math.floor((desfase + d.dia - 1) / 7)),
   )
   const elegido = dias[dia - 1]
-  const ahora = new Date()
-  const actual = mes === (ahora.getFullYear() - 2026) * 12 + ahora.getMonth() ? ahora.getDate() : 0
+  const actual = mes === hoyDemo.mes ? hoyDemo.dia : 0
+  const { importe: importeMoneda, decimal } = useDinero()
   const compacto = width / fontScale < 357
   const celdasCortas = width / fontScale < 400
-  const mostrar = (n: number) => (oculto ? '••••' : pesos(n))
+  const mostrar = (n: number) => (oculto ? '••••' : importeMoneda(n))
   const { tinta, gris, hoja, menta: fondo } = c,
     verde = dark ? '#92E8B0' : '#12723A',
     rojo = dark ? '#FFACA9' : '#B32D42'
@@ -85,6 +86,10 @@ export function Calendario({
     )
   }
   function corto(n: number) {
+    if (decimal) {
+      if (n < 100000) return (n / 100).toString().replace('.', ',')
+      n = Math.floor(n / 100)
+    }
     if (celdasCortas && n >= 1000 && n < 100000)
       return String(Math.floor(n / 100) / 10).replace('.', ',') + 'k'
     return cifra(n)
@@ -391,7 +396,9 @@ export function Calendario({
         )}
         {!oculto &&
           vista !== 'Día' &&
-          dias.some((f) => Math.max(f.ingresos, f.gastos) >= (celdasCortas ? 1000 : 100000)) && (
+          dias.some(
+            (f) => Math.max(f.ingresos, f.gastos) >= (decimal ? 100000 : celdasCortas ? 1000 : 100000),
+          ) && (
             <Text style={{ color: gris, textAlign: 'center', fontSize: 12, paddingBottom: 10 }}>
               k = mil · M = millón
             </Text>

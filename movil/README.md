@@ -1,10 +1,14 @@
-# Finanzas del Hogar · diseño móvil 3.0
+# Finanzas del Hogar · demo móvil 3.1
+
+[Plan de trabajo, seguridad, escáner Premium y asistente](docs/plan-3-1.md)
+
+Las imágenes siguientes corresponden al diseño 3.0. Los saldos de ejemplo cambiaron en la revisión 3.1.
 
 | Inicio · Verde | Inicio · Azul oscuro | Menú |
 |:---:|:---:|:---:|
 | ![Saldo y presupuesto en verde](docs/inicio-verde-3.png) | ![Tema azul oscuro](docs/inicio-azul-3.png) | ![Menú de la versión 3.0](docs/menu-3.png) |
 
-Versión de prueba de React Native y Expo para Android e iOS. Capturas de la versión web en Chromium a 390 × 844 con datos ficticios. El número 3.0 identifica el diseño. La versión de distribución de Expo se mantiene sin cambios.
+Versión de prueba de React Native y Expo para Android e iOS. Capturas de la versión web en Chromium a 390 × 844 con datos ficticios. La versión de distribución de Expo se mantiene sin cambios.
 
 ## Probar en desarrollo
 
@@ -27,24 +31,24 @@ Usa solo datos ficticios. La demo móvil es independiente de la web de producci�
 | Presupuesto en Inicio | Muestra el importe que queda o el exceso de la categoría con mayor porcentaje usado. Toca la tarjeta para consultar todos los límites. |
 | Ojo | Oculta importes y proporciones en pantalla. No bloquea la aplicación. |
 | Ingresos, Gastos y Ver todos | Abren Movimientos con el filtro indicado o con el listado completo. La búsqueda acepta conceptos y categorías sin distinguir tildes. El botón a su derecha filtra una categoría exacta. |
-| Ver desglose | Explica el saldo anterior, balance del mes, pagos pendientes y reserva. Toca de nuevo para cerrar. |
-| + | Registra un ingreso o gasto. Escribe dos letras para ver sugerencias de conceptos. El calendario del formulario permite elegir la fecha. Tras guardar, la pantalla se mantiene y el período cambia al del movimiento. El importe admite de $1 a $99.999.999 CLP. |
-| + → Gasto → Escáner inteligente | Permite probar con una boleta de ejemplo, seleccionar una imagen en la web o continuar manualmente. Revisa los datos y pulsa Confirmar gasto. Si coinciden comercio, día e importe, cierra el formulario para descartar el duplicado. Solo si son dos compras, toca Es otro gasto y confirma. |
+| Ver desglose | Distingue el disponible al día de la proyección al cierre. En la demo son $772.000 y $758.000 respectivamente. Toca de nuevo para cerrar. |
+| + | Registra un ingreso o gasto. Escribe dos letras para ver sugerencias de conceptos. El calendario del formulario permite elegir la fecha. Tras guardar, la pantalla se mantiene y el período cambia al del movimiento. Admite ocho cifras enteras y hasta dos decimales, excepto en CLP y PYG que usan enteros. |
+| + → Gasto → Escáner inteligente | Con CLP, permite probar con una boleta de ejemplo, seleccionar una imagen en la web o continuar manualmente. Revisa los datos y pulsa Confirmar gasto. Si coinciden comercio, día e importe, cierra el formulario para descartar el duplicado. Solo si son dos compras, toca Es otro gasto y confirma. |
 | Fila de movimiento | Muestra el detalle. Los movimientos manuales admiten edición. Eliminar requiere confirmación. |
 | Calendario | Alterna mes, semana o día. Los días de la cuadrícula corresponden al mes seleccionado. Verde indica ingreso, rojo gasto y naranja pago pendiente. Toca el día para ver los importes exactos. Las abreviaturas k y M se truncan. |
-| Campana, Próximo pago y Recordatorios | Muestran compromisos del mes e historial. Agregar recordatorio también está en Calendario. Editar o posponer cambia el vencimiento. Confirmar pago registra un solo gasto con la fecha indicada. Eliminar ese gasto restaura el pendiente. |
+| Campana, Próximo pago y Recordatorios | Muestran compromisos del mes, vencidos anteriores e historial. Agregar recordatorio también está en Calendario. Editar o posponer cambia el vencimiento. Confirmar pago registra un solo gasto con la fecha actual de la demo. Eliminar ese gasto restaura el pendiente. |
 | Análisis | Compara ingresos o gastos por categoría, períodos de siete días y cinco meses hasta el seleccionado. Toca una porción, barra o fila para ver los movimientos. Si hay importes en los dos meses consecutivos se muestra la diferencia entre sus totales. |
 | Premium | Vista previa de beneficios. No inicia compras. |
-| Ayuda y Seguridad y privacidad | Guía por temas, alcance de la demo y visibilidad de montos. |
+| Ayuda y Seguridad y privacidad | Guía con búsqueda local por temas, alcance de la demo y visibilidad de montos. |
 
 ### Organización del dinero
 
-- **Mis cuentas** parte de Principal. Nueva cuenta agrega una cuenta de prueba en cero. Toca una cuenta para filtrar movimientos. Con dos cuentas se habilita Transferir. Cada transferencia se valida con los fondos de origen en la fecha elegida. Se registra aparte de los ingresos y gastos y admite reversión con confirmación. No se valida el saldo de fechas posteriores ante correcciones retroactivas.
+- **Mis cuentas** parte de Principal. Nueva cuenta agrega una cuenta de prueba en cero. Toca una cuenta para filtrar movimientos. Con dos cuentas se habilita Transferir. Cada transferencia se valida con los fondos de origen en la fecha elegida. Se registra aparte de los ingresos y gastos y admite reversión con confirmación. Se comprueba el saldo de cierre de los días con transferencias posteriores. Una reversión se bloquea si deja sin fondos la cuenta de destino.
 - **Deudas y Préstamos** tienen listas separadas. En Préstamos elige Yo presté o Me prestaron. Registra el importe pendiente inicial, sin generar un movimiento de apertura. Los pagos y cobros se registran en Principal. Se puede editar o borrar el registro antes del primer abono. Para corregir un abono, elimina su movimiento y vuelve a registrarlo. Al llegar a cero el registro pasa a Historial. El vencimiento es informativo y aún no genera recordatorios de cuotas.
 - **Presupuestos** permite fijar límites por categoría y definir la meta de reserva mensual. Un límite vacío se elimina. Solo la reserva y los pagos pendientes reducen el saldo disponible. Pagar un compromiso reduce el saldo total y libera su reserva en el mismo paso.
 
-- **Metas de ahorro** permite personalizar el nombre, ícono, color, moneda, importe objetivo, ahorro y lugar. Cambiar la moneda en el formulario reinicia los importes para evitar conversiones implícitas. Al alcanzar el objetivo la meta queda cumplida.
-- **Mis monedas** registra saldos manuales separados en CLP y USD. No suma monedas, metas y cuentas ni altera el disponible.
+- **Metas de ahorro** permite personalizar el nombre, ícono, color, moneda, importe objetivo, ahorro y lugar. Hay 80 iconos y 30 colores. Al crear la meta, cambiar de moneda limpia los importes. Una vez guardada, conserva su moneda y muestra el historial de aportes y retiros. Al alcanzar el objetivo la meta queda cumplida.
+- **Mis monedas** permite elegir entre CLP, USD, UYU, CUP, EUR, MXN, COP, ARS, PEN, BRL, DOP, VES, BOB, PYG, CRC, GTQ, HNL, NIO, CAD y GBP. Cada una tiene cuentas, movimientos, presupuestos y deudas independientes. Registrar cambio anota ambos importes en las cuentas Principal sin generar ingresos ni gastos. La tasa se calcula con los importes introducidos. El ahorro externo se anota por separado y no aumenta el disponible.
 - **Categorías** permite añadir sugerencias al formulario. Al quitar una sugerencia se mantienen los registros anteriores.
 - **Movimientos recurrentes** crea plantillas mensuales desde una fecha. Para contabilizar el ingreso o gasto, elige el mes y confirma el registro. Febrero ajusta los días inexistentes al último día del mes. Quitar la plantilla conserva el historial.
 

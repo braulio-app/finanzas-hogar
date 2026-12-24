@@ -1,7 +1,8 @@
+import { useDinero } from './Divisa'
 import { useState, useEffect, useRef } from 'react'
 import { Animated, AccessibilityInfo, AppState, Text, Platform } from 'react-native'
 import { Moon, Sun, Sunset } from 'lucide-react-native'
-import { contador, pesos, saludoDelDia } from './finanzas'
+import { contador, saludoDelDia } from './finanzas'
 
 export function useApertura() {
   const [reducido, reducir] = useState<boolean | null>(null)
@@ -56,6 +57,7 @@ export function Dinero({
   oculto: boolean
   reducido: boolean | null
 }) {
+  const { importe: importeMoneda } = useDinero()
   const [avance, set] = useState(0)
   useEffect(() => {
     if (oculto || reducido !== false) return
@@ -70,7 +72,9 @@ export function Dinero({
   }, [oculto, reducido])
   if (oculto) return <>••••••</>
   return (
-    <Text accessibilityLabel={pesos(valor)}>{pesos(reducido ? valor : contador(valor, avance))}</Text>
+    <Text accessibilityLabel={importeMoneda(valor)}>
+      {importeMoneda(reducido ? valor : contador(valor, avance))}
+    </Text>
   )
 }
 

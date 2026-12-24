@@ -117,7 +117,7 @@ export function guardarMovimiento(datos: Movimiento[], registro: Movimiento) {
     !m.id ||
     !Number.isSafeInteger(m.monto) ||
     m.monto <= 0 ||
-    m.monto > 99999999 ||
+    m.monto > 9999999999 ||
     !Number.isInteger(m.mes) ||
     !Number.isInteger(m.dia) ||
     m.dia < 1 ||
@@ -242,6 +242,7 @@ export function saldosPorCuenta(
   datos: Movimiento[],
   traspasos: Traspaso[],
   mes: number,
+  cambios: ApunteCambio[] = [],
 ) {
   const saldos = new Map(cuentas.map((k) => [k, 0]))
   function sumar(k: string, n: number) {
@@ -256,9 +257,16 @@ export function saldosPorCuenta(
       sumar(t.origen, -t.monto)
       sumar(t.destino, t.monto)
     }
+  for (const m of cambios) if (m.mes <= mes) sumar(principal, m.neto)
   return saldos
 }
-export function transferir(cuentas: string[], datos: Movimiento[], traspasos: Traspaso[], t: Traspaso) {
+export function transferir(
+  cuentas: string[],
+  datos: Movimiento[],
+  traspasos: Traspaso[],
+  t: Traspaso,
+  cambios: ApunteCambio[] = [],
+) {
   if (
     !t.id ||
     traspasos.some((x) => x.id === t.id) ||
@@ -267,21 +275,55 @@ export function transferir(cuentas: string[], datos: Movimiento[], traspasos: Tr
     !cuentas.includes(t.destino) ||
     !Number.isSafeInteger(t.monto) ||
     t.monto < 1 ||
-    t.monto > 99999999 ||
+    t.monto > 9999999999 ||
     !Number.isInteger(t.mes) ||
     !Number.isInteger(t.dia) ||
     t.dia < 1 ||
     t.dia > periodo(t.mes).dias
   )
     throw new Error('Transferencia inválida')
-  const hasta = (x: { mes: number; dia: number }) =>
-    x.mes < t.mes || (x.mes === t.mes && x.dia <= t.dia)
-  if (
-    t.monto >
-    saldosPorCuenta(cuentas, datos.filter(hasta), traspasos.filter(hasta), t.mes).get(t.origen)!
-  )
-    throw new Error('Saldo insuficiente en esa fecha')
-  return [t, ...traspasos]
+  const nuevas = [t, ...traspasos]
+  comprobarFondos(cuentas, datos, nuevas, cambios)
+  return nuevas
+}
+
+// Agrupar por jornada evita que el orden de captura altere el saldo de cierre.
+// Cada traspaso se verifica en su fecha, también al editar o revertir el historial.
+export function comprobarFondos(
+  cuentas: string[],
+  datos: Movimiento[],
+  traspasos: Traspaso[],
+  cambios: ApunteCambio[] = [],
+  retiro?: { cuenta: string; desde: FechaCorta },
+) {
+  const saldos = new Map(cuentas.map((k) => [k, 0]))
+  const dias = new Map<number, Map<string, { neto: number; salida: boolean }>>()
+  function apuntar(m: { dia: number; mes: number }, k: string, n: number, salida = false) {
+    if (!saldos.has(k) || !Number.isSafeInteger(n)) throw new Error('Cuenta o importe inválido')
+    const clave = m.mes * 32 + m.dia
+    if (!dias.has(clave)) dias.set(clave, new Map())
+    const fila = dias.get(clave)!
+    const v = fila.get(k) ?? { neto: 0, salida: false }
+    fila.set(k, { neto: v.neto + n, salida: salida || v.salida })
+  }
+  for (const m of datos) apuntar(m, m.cuenta ?? principal, m.tipo === 'ingreso' ? m.monto : -m.monto)
+  for (const t of traspasos) {
+    apuntar(t, t.origen, -t.monto, true)
+    apuntar(t, t.destino, t.monto)
+  }
+  for (const m of cambios) apuntar(m, principal, m.neto, m.neto < 0)
+  if (retiro) apuntar(retiro.desde, retiro.cuenta, 0)
+  for (const [dia, fila] of [...dias].sort(([a], [b]) => a - b)) {
+    for (const [k, { neto, salida }] of fila) {
+      const total = saldos.get(k)! + neto
+      if (!Number.isSafeInteger(total)) throw new Error('Total fuera de rango')
+      if (total < 0 && salida)
+        throw new Error('Saldo insuficiente para una transferencia de esa fecha o posterior.')
+      if (total < 0 && retiro && k === retiro.cuenta && dia >= retiro.desde.mes * 32 + retiro.desde.dia)
+        throw new Error('Ya usaste esos fondos.')
+      saldos.set(k, total)
+    }
+  }
 }
 export const normalizar = (s: string) =>
   s
@@ -290,18 +332,50 @@ export const normalizar = (s: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
 
-export type Moneda = 'CLP' | 'USD'
-// CLP se guarda en pesos y USD en centavos. Nunca se suman entre sí.
+export const divisas = {
+  CLP: 'Peso chileno',
+  USD: 'Dólar estadounidense',
+  UYU: 'Peso uruguayo',
+  CUP: 'Peso cubano',
+  EUR: 'Euro',
+  MXN: 'Peso mexicano',
+  COP: 'Peso colombiano',
+  ARS: 'Peso argentino',
+  PEN: 'Sol peruano',
+  BRL: 'Real brasileño',
+  DOP: 'Peso dominicano',
+  VES: 'Bolívar venezolano',
+  BOB: 'Boliviano',
+  PYG: 'Guaraní paraguayo',
+  CRC: 'Colón costarricense',
+  GTQ: 'Quetzal guatemalteco',
+  HNL: 'Lempira hondureño',
+  NIO: 'Córdoba nicaragüense',
+  CAD: 'Dólar canadiense',
+  GBP: 'Libra esterlina',
+} as const
+export type Moneda = keyof typeof divisas
+export const codigos = Object.keys(divisas) as Moneda[]
+export const unidad = (m: Moneda) => (m === 'CLP' || m === 'PYG' ? 1 : 100)
+export const editable = (n: number, m: Moneda) =>
+  unidad(m) === 1 ? String(n) : Math.floor(n / 100) + ',' + String(n % 100).padStart(2, '0')
 export function leerAhorro(texto: string, moneda: Moneda) {
   const v = texto.trim()
-  if (moneda === 'CLP') return v === '0' ? 0 : montoCLP(v)
+  if (unidad(moneda) === 1) return v === '0' ? 0 : montoCLP(v)
   const partes = /^(0|[1-9]\d{0,7})(?:[.,](\d{1,2}))?$/.exec(v)
   return partes ? Number(partes[1]) * 100 + Number((partes[2] ?? '').padEnd(2, '0')) : null
 }
 export function mostrarAhorro(n: number, moneda: Moneda) {
-  return moneda === 'CLP'
-    ? pesos(n)
-    : 'US' + pesos(Math.floor(n / 100)) + ',' + String(n % 100).padStart(2, '0')
+  if (!Number.isSafeInteger(n)) throw new Error('Monto fuera de rango')
+  if (moneda === 'CLP') return pesos(n)
+  const v = Math.abs(n),
+    factor = unidad(moneda)
+  return (
+    (n < 0 ? '−' : '') +
+    (moneda === 'USD' ? 'US$' : moneda + ' ') +
+    pesos(Math.floor(v / factor)).slice(1) +
+    (factor === 1 ? '' : ',' + String(v % 100).padStart(2, '0'))
+  )
 }
 export function ocurrencia(plantilla: Movimiento, mes: number) {
   if (mes < plantilla.mes) return null
@@ -353,4 +427,107 @@ export function mismoGasto(
         clave(m.nombre) === nombre,
     )
   )
+}
+
+export type FechaCorta = { mes: number; dia: number }
+export const hoyDemo: FechaCorta = { mes: 1, dia: 18 }
+export const compararFecha = (a: FechaCorta, b: FechaCorta) => a.mes - b.mes || a.dia - b.dia
+export const vencido = (m: FechaCorta, hoy = hoyDemo) => compararFecha(m, hoy) < 0
+export type Cambio = FechaCorta & {
+  id: string
+  desde: Moneda
+  hacia: Moneda
+  entregado: number
+  recibido: number
+}
+export type ApunteCambio = FechaCorta & { neto: number }
+export type Libro = {
+  cuentas: string[]
+  datos: Movimiento[]
+  traspasos: Traspaso[]
+  agenda: Movimiento[]
+  plantillas: Movimiento[]
+  deudas: Deuda[]
+  planes: Record<number, Presupuesto>
+}
+export type Libros = Partial<Record<Moneda, Libro>>
+export function libroDe(libros: Libros, m: Moneda): Libro {
+  return (
+    libros[m] ?? {
+      cuentas: [principal],
+      datos: m === 'CLP' ? demo : [],
+      traspasos: [],
+      agenda: m === 'CLP' ? previstos : [],
+      plantillas: [],
+      deudas: [],
+      planes: {},
+    }
+  )
+}
+export function apuntes(cambios: Cambio[], moneda: Moneda): ApunteCambio[] {
+  return cambios
+    .filter((x) => x.desde === moneda || x.hacia === moneda)
+    .map((c) => ({ mes: c.mes, dia: c.dia, neto: c.desde === moneda ? -c.entregado : c.recibido }))
+}
+export function revisarCambios(libros: Libros, cambios: Cambio[]) {
+  const ids = new Set<string>(),
+    monedas = new Set<Moneda>()
+  for (const c of cambios) {
+    if (
+      !c.id ||
+      ids.has(c.id) ||
+      !codigos.includes(c.desde) ||
+      !codigos.includes(c.hacia) ||
+      c.desde === c.hacia ||
+      !Number.isInteger(c.mes) ||
+      !Number.isInteger(c.dia) ||
+      c.dia < 1 ||
+      c.dia > periodo(c.mes).dias ||
+      ![c.entregado, c.recibido].every((n) => Number.isSafeInteger(n) && n > 0 && n <= 9999999999)
+    )
+      throw new Error('Cambio inválido')
+    ids.add(c.id)
+    monedas.add(c.desde)
+    monedas.add(c.hacia)
+  }
+  for (const m of monedas) {
+    const l = libroDe(libros, m)
+    comprobarFondos(l.cuentas, l.datos, l.traspasos, apuntes(cambios, m))
+  }
+  return cambios
+}
+export function pendientesHasta(agenda: Movimiento[], datos: Movimiento[], mes: number) {
+  const pagados = new Set(datos.filter((m) => m.mes <= mes).map((m) => m.pagoId))
+  return agenda.filter((p) => p.mes <= mes && !pagados.has(p.id)).sort(compararFecha)
+}
+export function posicion(
+  l: Libro,
+  mes: number,
+  reserva: number,
+  cambios: ApunteCambio[] = [],
+  hoy = hoyDemo,
+) {
+  const corte = mes === hoy.mes ? hoy : { mes, dia: periodo(mes).dias }
+  const hasta = (m: FechaCorta) => compararFecha(m, corte) <= 0
+  const visibles = l.datos.filter(hasta)
+  const real = resumen(visibles, mes)
+  const sumar = (cs: ApunteCambio[]) => cs.reduce((s, x) => s + x.neto, 0)
+  const cambioActual = sumar(cambios.filter(hasta))
+  const saldo = real.saldo + cambioActual
+  const pagos = pendientesHasta(l.agenda, visibles, mes)
+  const pendientes = pagos.reduce((s, p) => s + p.monto, 0)
+  const cierre = resumen(l.datos, mes).saldo + sumar(cambios.filter((m) => m.mes <= mes))
+  const porPagarAlCierre = pendientesHasta(l.agenda, l.datos, mes).reduce((s, p) => s + p.monto, 0)
+  return {
+    saldo,
+    pagos,
+    pendientes,
+    disponible: saldo - pendientes - reserva,
+    proyeccion: cierre - porPagarAlCierre - reserva,
+    corte,
+    visibles,
+    real,
+    cambioActual,
+    cierre,
+  }
 }

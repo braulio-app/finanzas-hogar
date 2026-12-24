@@ -1,9 +1,10 @@
+import { useDinero } from './Divisa'
 import React, { useState } from 'react'
 import { View, Text, Pressable, useWindowDimensions } from 'react-native'
 import { Entrada } from './Apertura'
 import Svg, { Path, G, Ellipse, Defs, LinearGradient, Stop } from 'react-native-svg'
 import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react-native'
-import { periodo, categoria, informe, pesos, type Movimiento } from './finanzas'
+import { periodo, categoria, informe, type Movimiento } from './finanzas'
 
 import { type Paleta, pasteles as colores } from './tema'
 export type { Paleta } from './tema'
@@ -20,6 +21,7 @@ type Props = {
   historial: (items: Movimiento[]) => React.ReactNode
 }
 export function Informes({ reducido, datos, mes, c, oculto, privacidad, historial }: Props) {
+  const { importe: importeMoneda } = useDinero()
   const [tipo, elegir] = useState<Movimiento['tipo']>('gasto')
   const [rubro, ver] = useState('')
   const [semana, enfocar] = useState(-1)
@@ -36,7 +38,7 @@ export function Informes({ reducido, datos, mes, c, oculto, privacidad, historia
       ? ''
       : !diferencia
         ? 'Igual que el mes anterior'
-        : pesos(Math.abs(diferencia)) +
+        : importeMoneda(Math.abs(diferencia)) +
           (diferencia > 0 ? ' más' : ' menos') +
           ' que en ' +
           periodo(mes - 1).nombre.toLowerCase()
@@ -61,7 +63,7 @@ export function Informes({ reducido, datos, mes, c, oculto, privacidad, historia
     gap: 6,
   }
   const titulo = { ...fuerte, color: c.tinta, fontSize: 18 }
-  const dinero = (n: number) => (oculto ? '••••••' : pesos(n))
+  const dinero = (n: number) => (oculto ? '••••••' : importeMoneda(n))
   const nombre = tipo === 'gasto' ? 'Gastos' : 'Ingresos'
   const detalles = mensual
     ? datos.filter((m) => m.tipo === tipo && m.mes === semanaActiva?.inicio)
@@ -352,7 +354,7 @@ export function Informes({ reducido, datos, mes, c, oculto, privacidad, historia
                           accessibilityLabel={
                             (mensual ? 'Mes ' + periodo(s.inicio).titulo : 'Semana ' + (i + 1)) +
                             ', ' +
-                            pesos(s.monto)
+                            importeMoneda(s.monto)
                           }
                           accessibilityState={{ selected: activo }}
                           onPress={() => enfocar(activo ? -1 : i)}
@@ -411,7 +413,7 @@ export function Informes({ reducido, datos, mes, c, oculto, privacidad, historia
                     <React.Fragment key={s.inicio}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={rango + ', ' + pesos(s.monto)}
+                        accessibilityLabel={rango + ', ' + importeMoneda(s.monto)}
                         accessibilityState={{ expanded: activo, disabled: !s.monto }}
                         disabled={!s.monto}
                         onPress={() => {
@@ -427,7 +429,7 @@ export function Informes({ reducido, datos, mes, c, oculto, privacidad, historia
                       >
                         <View style={{ ...row, gap: 6 }}>
                           <Text style={{ color: c.gris, flex: 1 }}>{rango}</Text>
-                          <Text style={{ ...fuerte, color: c.tinta }}>{pesos(s.monto)}</Text>
+                          <Text style={{ ...fuerte, color: c.tinta }}>{importeMoneda(s.monto)}</Text>
                           {s.monto > 0 ? flecha(activo) : <View style={{ width: 16 }} />}
                         </View>
                       </Pressable>

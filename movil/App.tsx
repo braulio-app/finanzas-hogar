@@ -76,28 +76,35 @@ import {
   principal,
   normalizar,
   categoria,
-  porPagar,
-  previstos,
+  apuntes,
+  libroDe,
+  posicion,
+  comprobarFondos,
+  hoyDemo,
+  vencido,
+  type Libro,
+  type Libros,
+  type Moneda,
+  type Cambio,
   registrarPago,
-  type Traspaso,
 } from './finanzas'
 import { Cuentas } from './Cuentas'
 import { Informes } from './Informes'
-import { abonar, planInicial, type Deuda, type Presupuesto } from './finanzas'
+import { abonar, planInicial } from './finanzas'
 import { Deudas } from './Gestion'
 import { Plan, Seccion, secciones } from './Secciones'
 import { Calendario } from './Calendario'
-import { Categorias, Recurrentes, Metas, Monedas, type Meta } from './Organizar'
+import { Categorias, Recurrentes, Metas, type Meta } from './Organizar'
+import { Monedas } from './Monedas'
+import { Divisa, formato } from './Divisa'
 import { registrarMes } from './finanzas'
 import { Editor } from './Editor'
 import {
   guardarMovimiento,
   eliminarMovimiento,
   fechaTexto,
-  demo,
   periodo,
   meses,
-  pesos,
   resumen,
   type Movimiento,
 } from './finanzas'
@@ -198,14 +205,46 @@ function Hogar() {
   }, [apertura])
   const [menu, mostrarMenu] = useState(false)
   const [pagina, ir] = useState('Inicio')
-  const [cuentas, ponerCuentas] = useState([principal])
-  const [traspasos, transferencias] = useState<Traspaso[]>([])
+  const [moneda, seleccionarMoneda] = useState<Moneda>('CLP')
+  const [preferida, preferir] = useState<Moneda>('CLP')
+  const [libros, actualizarLibros] = useState<Libros>({})
+  const [cambios, guardarCambios] = useState<Cambio[]>([])
+  const [errorSaldo, avisarSaldo] = useState('')
+  const libro = libroDe(libros, moneda)
+  const { datos, cuentas, traspasos, deudas, planes, plantillas } = libro
+  const fx = apuntes(cambios, moneda)
+  function campo<K extends keyof Libro>(k: K) {
+    return (valor: Libro[K] | ((prev: Libro[K]) => Libro[K])) =>
+      actualizarLibros((prev) => {
+        const base = libroDe(prev, moneda)
+        return {
+          ...prev,
+          [moneda]: { ...base, [k]: typeof valor === 'function' ? valor(base[k]) : valor },
+        }
+      })
+  }
+  const ajustar = campo('planes'),
+    actualizar = campo('deudas'),
+    programar = campo('agenda'),
+    repetir = campo('plantillas'),
+    ponerCuentas = campo('cuentas'),
+    transferencias = campo('traspasos')
+  function cambiar(nuevos: Movimiento[]) {
+    try {
+      comprobarFondos(cuentas, nuevos, traspasos, fx)
+    } catch {
+      avisarSaldo('La operación dejaría una transferencia sin fondos. Revisa tus traspasos.')
+      return false
+    }
+    avisarSaldo('')
+    campo('datos')(nuevos)
+    return true
+  }
   const [cuenta, fijarCuenta] = useState('')
   const [metas, actualizarMetas] = useState<Meta[]>([])
-  const [fondos, actualizarFondos] = useState({ CLP: 0, USD: 0 })
+  const [fondos, actualizarFondos] = useState<Partial<Record<Moneda, number>>>({})
   const [extras, personalizar] = useState<string[]>([])
-  const [plantillas, repetir] = useState<Movimiento[]>([])
-  const [agenda, programar] = useState(previstos)
+
   const [previsto, escoger] = useState<Movimiento>()
   const [archivo, archivar] = useState(false)
 
@@ -230,7 +269,7 @@ function Hogar() {
     elegirDia(Math.min(dia, periodo(n).dias))
     filtrar('')
   }
-  const [datos, cambiar] = useState(demo)
+
   const [desglose, desplegar] = useState(false)
   const [detalle, seleccionar] = useState<Movimiento>()
   const [cerrada, cerrar] = useState(false)
@@ -250,18 +289,31 @@ function Hogar() {
     borderColor: c.borde,
     boxShadow: '0px 3px 10px rgba(10,51,32,.055)',
   }
-  const dinero = (n: number) => (oculto ? '••••••' : pesos(n))
-  const { lista, ingresos, gastos, saldo, inicial } = resumen(datos, mes)
-  const pagos = porPagar(agenda, datos, mes)
-  const pago = pagos[0]
+  const { importe } = formato(moneda)
+  const dinero = (n: number) => (oculto ? '••••••' : importe(n))
+  const { lista } = resumen(datos, mes)
   const mesTexto = periodo(mes).titulo
   const enCal = pagina === 'Calendario'
-  const pendientes = pagos.reduce((s, m) => s + m.monto, 0)
-  const [deudas, actualizar] = useState<Deuda[]>([])
-  const [planes, ajustar] = useState<Record<number, Presupuesto>>({})
-  const plan = planes[mes] ?? planInicial(mes)
+  const plan =
+    planes[mes] ??
+    (moneda === 'CLP' ? planInicial(mes) : { meta: 0, reserva: 0, limites: new Map<string, number>() })
   const reserva = plan.reserva
-  const disponible = saldo - pendientes - reserva
+  const { saldo, disponible, pendientes, pagos, real, corte, cambioActual, proyeccion } = posicion(
+    libro,
+    mes,
+    reserva,
+    fx,
+  )
+  const { ingresos, gastos, inicial } = real
+  const pago = pagos[0]
+  const anteriorFX = fx.filter((x) => x.mes < mes).reduce((s, x) => s + x.neto, 0)
+  const ajusteFX = cambioActual - anteriorFX
+  const tituloSaldo =
+    mes > hoyDemo.mes
+      ? 'Proyección'
+      : mes === hoyDemo.mes
+        ? 'Disponible al ' + fechaTexto(corte.mes, corte.dia)
+        : 'Disponible al cierre'
   const fecha = (d: number) =>
     String(d).padStart(2, '0') + ' ' + periodo(mes).nombre.slice(0, 3).toLowerCase()
   const icono = (
@@ -303,6 +355,7 @@ function Hogar() {
   function navegar(destino: string) {
     destino = rutas[destino] ?? destino
     mostrarMenu(false)
+    avisarSaldo('')
     notificar(undefined)
     if (destino === 'Movimientos') {
       filtrarRubro('')
@@ -345,9 +398,9 @@ function Hogar() {
           paddingLeft: u(14),
         }}
       >
-        <Text style={t(16, 700)}>Próximo pago</Text>
+        <Text style={t(16, 700)}>{vencido(pago) ? 'Pago vencido' : 'Próximo pago'}</Text>
         <Text style={t(15, 400, c.gris)}>
-          {pago.nombre} · {fecha(pago.dia)}
+          {pago.nombre} · {fechaTexto(pago.mes, pago.dia)}
         </Text>
       </View>
       <Text style={t(pago.monto > 9999999 ? 16 : 19, 700)}>{dinero(pago.monto)}</Text>
@@ -467,6 +520,25 @@ function Hogar() {
     ) : pagina === 'Mis monedas' ? (
       <Monedas
         {...comunes}
+        libros={libros}
+        cambios={cambios}
+        guardarCambios={guardarCambios}
+        nuevoId={() => 'cambio-' + id.current++}
+        preferida={preferida}
+        preferir={preferir}
+        usar={(m) => {
+          seleccionarMoneda(m)
+          fijarCuenta('')
+          filtrar('')
+          filtrarRubro('')
+          verTipo('')
+          buscar('')
+          desplegar(false)
+          archivar(false)
+          escoger(undefined)
+          seleccionar(undefined)
+          navegar('Inicio')
+        }}
         fondos={fondos}
         guardar={(m, n) => actualizarFondos((v) => ({ ...v, [m]: n }))}
       />
@@ -477,7 +549,7 @@ function Hogar() {
         <View style={{ ...caja, padding: 20, gap: 10 }}>
           <UserRound color={c.verde} size={32} strokeWidth={1.5} />
           <Text style={t(21, 700)}>Mi perfil</Text>
-          <Text style={t(16, 500, c.gris)}>Demo 3.0 · Sin cuenta conectada</Text>
+          <Text style={t(16, 500, c.gris)}>Demo 3.1 · Sin cuenta conectada</Text>
           <Text style={t(14, 400, c.gris)}>
             Solo datos ficticios. Tus cambios se pierden al recargar.
           </Text>
@@ -535,7 +607,7 @@ function Hogar() {
         nuevoId={() => 'deuda-' + id.current++}
         pagar={(d, n, f) => {
           const clave = 'local-' + id.current++
-          cambiar((prev) => (prev.some((x) => x.id === clave) ? prev : abonar(prev, d, n, f, clave)))
+          return cambiar(abonar(datos, d, n, f, clave))
         }}
       />
     ) : secciones.includes(pagina) ? (
@@ -543,7 +615,7 @@ function Hogar() {
     ) : enCal ? (
       <Calendario
         c={c}
-        pagos={pagos}
+        pagos={pagos.filter((p) => p.mes === mes)}
         recordar={() => editarPago()}
         verPagos={() => navegar('Recordatorios')}
         registrar={registrar}
@@ -597,13 +669,14 @@ function Hogar() {
             plantillas={plantillas}
             mes={mes}
             nuevo={() => abrir('Nuevo recurrente')}
-            registrar={(p) => cambiar((v) => registrarMes(v, p, mes))}
+            registrar={(p) => cambiar(registrarMes(datos, p, mes))}
             quitar={(p) => repetir((v) => eliminarMovimiento(v, p.id))}
           />
         )}
         {esInicio && (
           <Saldo
             {...comunes}
+            mes={mes}
             disponible={disponible}
             ingresos={ingresos}
             gastos={gastos}
@@ -621,12 +694,14 @@ function Hogar() {
           <View style={{ ...caja, padding: 16, gap: 12 }}>
             {(
               [
-                ['Saldo anterior', inicial, Wallet],
+                ['Saldo anterior', inicial + anteriorFX, Wallet],
                 ['Balance del mes', ingresos - gastos, ArrowLeftRight],
+                ['Cambio de moneda', ajusteFX, Coins],
                 ['Saldo total', saldo, Database],
                 ['Pagos pendientes', -pendientes, CalendarDays],
                 ['Ahorro reservado', -reserva, PiggyBank],
-                ['Disponible', disponible, Check],
+                [tituloSaldo, disponible, Check],
+                ['Proyección al cierre', proyeccion, CalendarDays],
               ] as const
             ).map(([k, v, Icon]) => (
               <View key={k} style={{ ...fila, gap: 8 }}>
@@ -649,6 +724,8 @@ function Hogar() {
             mes={mes}
             dia={dia}
             saldo={saldo}
+            corte={corte}
+            cambios={fx}
             traspasos={traspasos}
             guardar={transferencias}
             nuevoId={() => 't-' + id.current++}
@@ -691,7 +768,7 @@ function Hogar() {
             ) : (
               <>
                 <View style={{ ...caja, padding: 16, gap: 6 }}>
-                  <Text style={t(15, 500, c.gris)}>Por pagar este mes</Text>
+                  <Text style={t(15, 500, c.gris)}>Por pagar hasta este mes</Text>
                   <Text style={t(29, 700)}>{dinero(pendientes)}</Text>
                   {pagos.map((m) => (
                     <Pressable
@@ -715,6 +792,7 @@ function Hogar() {
                       <View style={{ flex: 1 }}>
                         <Text style={t(16, 600)}>{m.nombre}</Text>
                         <Text style={t(14, 400, c.gris)}>
+                          {vencido(m) ? 'Vencido · ' : ''}
                           {m.mes === mes ? fecha(m.dia) : fechaTexto(m.mes, m.dia)}
                           {categoria(m) !== m.nombre ? ' · ' + categoria(m) : ''}
                         </Text>
@@ -744,6 +822,10 @@ function Hogar() {
             <X color={c.verde} size={18} />
           </Pressable>
         )}
+        {['Movimientos', 'Análisis'].includes(pagina) &&
+          lista.some(
+            (item) => item.mes > hoyDemo.mes || (item.mes === hoyDemo.mes && item.dia > hoyDemo.dia),
+          ) && <Text style={t(14, 500, c.gris)}>Este mes incluye movimientos con fecha futura.</Text>}
         {pagina === 'Movimientos' && (
           <>
             <View style={{ ...fila, ...caja, paddingHorizontal: 14, gap: 9, borderRadius: 15 }}>
@@ -858,7 +940,7 @@ function Hogar() {
             c={c}
             oculto={oculto}
             pago={pagos[0]}
-            lista={lista}
+            lista={real.lista}
             plan={plan}
             navegar={navegar}
           />
@@ -877,7 +959,7 @@ function Hogar() {
                 <ChevronRight size={16} color={c.verde} />
               </Pressable>
             </View>
-            {historial(lista.slice(0, 3))}
+            {historial(real.lista.slice(0, 3))}
           </>
         )}
         {pagina === 'Análisis' && (
@@ -897,7 +979,7 @@ function Hogar() {
             <Plan
               key={mes}
               c={c}
-              lista={lista}
+              lista={real.lista}
               plan={plan}
               guardar={(v) => ajustar((prev) => ({ ...prev, [mes]: v }))}
               oculto={oculto}
@@ -907,13 +989,15 @@ function Hogar() {
               <Text style={t(19, 700)}>Balance del mes</Text>
               {(
                 [
-                  ['Saldo anterior', inicial],
+                  ['Saldo anterior', inicial + anteriorFX],
                   ['Ingresos', ingresos],
                   ['Gastos', -gastos],
+                  ['Cambio de moneda', ajusteFX],
                   ['Saldo total', saldo],
                   ['Pagos pendientes', -pendientes],
                   ['Ahorro reservado', -reserva],
-                  ['Disponible', disponible],
+                  [tituloSaldo, disponible],
+                  ['Proyección al cierre', proyeccion],
                 ] as const
               ).map(([k, v]) => (
                 <View key={k} style={{ ...fila, justifyContent: 'space-between' }}>
@@ -945,7 +1029,7 @@ function Hogar() {
         }}
       >
         <Crown color={dark ? '#F1CD84' : '#865D1D'} size={16} strokeWidth={1.8} />
-        {esInicio && width >= 385 && fontScale < 1.15 && (
+        {esInicio && width >= 455 && fontScale < 1.15 && (
           <Text style={t(12, 600, dark ? '#F4DC9D' : '#79531B')}>Premium</Text>
         )}
       </View>
@@ -1091,14 +1175,17 @@ function Hogar() {
       </View>
     </Modal>
   )
-  const cerrarModal = () => abrir('')
+  const cerrarModal = () => {
+    avisarSaldo('')
+    abrir('')
+  }
   function guardar(valores: Omit<Movimiento, 'id'>) {
     if (modal === 'Nuevo recurrente') {
       const p = { ...valores, id: 'plantilla-' + id.current++ }
       repetir((v) => guardarMovimiento(v, p))
       cambiarMes(p.mes)
       cerrarModal()
-      return
+      return true
     }
     if (esAgenda) {
       const m = { ...valores, id: previsto?.id ?? 'pr-' + id.current++ }
@@ -1107,12 +1194,12 @@ function Hogar() {
       elegirDia(m.dia)
       archivar(false)
       cerrarModal()
-      return
+      return true
     }
     const editando = modal === 'Editar movimiento'
-    if (editando && !detalle) return
+    if (editando && !detalle) return false
     const registro = { ...valores, id: editando ? detalle!.id : 'local-' + id.current++ }
-    cambiar((datos) => guardarMovimiento(datos, registro))
+    if (!cambiar(guardarMovimiento(datos, registro))) return false
     elegir(registro.mes)
     elegirDia(registro.dia)
     buscar('')
@@ -1130,6 +1217,7 @@ function Hogar() {
           ? 'Gasto guardado'
           : 'Ingreso guardado',
     })
+    return true
   }
   const formulario =
     esAgenda || ['Registrar movimiento', 'Editar movimiento', 'Nuevo recurrente'].includes(modal)
@@ -1256,9 +1344,9 @@ function Hogar() {
                 </LinearGradient>
                 {(
                   [
-                    [Sparkles, 'Más lecturas de boletas con IA'],
+                    [Sparkles, 'Escáner de boletas con IA'],
                     [ChartPie, 'Informes y comparaciones avanzadas'],
-                    [Wallet, 'Presupuestos y metas ilimitados'],
+                    [Wallet, 'Asistente para consultas sobre tus finanzas'],
                   ] as const
                 ).map(([Icon, label]) => (
                   <View key={label} style={{ ...fila, gap: 12 }}>
@@ -1341,26 +1429,35 @@ function Hogar() {
                     ) : (
                       <>
                         <Text style={t(15, 400, c.gris)}>Ya está descontado del disponible.</Text>
-                        {accion('Marcar como pagado', () => abrir('Confirmar pago'))}
-                        {accion('Editar o posponer', () => editarPago(previsto))}
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => abrir('Eliminar recordatorio')}
-                          style={{ ...centro, minHeight: 48 }}
-                        >
-                          <Text style={t(16, 600, dark ? '#FFACAC' : '#AA2532')}>
-                            Eliminar recordatorio
-                          </Text>
-                        </Pressable>
+                        {datos.some((x) => x.pagoId === previsto.id) ? (
+                          <Text style={t(15, 500, c.verde)}>Pago registrado en un mes posterior.</Text>
+                        ) : (
+                          <>
+                            {accion('Marcar como pagado', () => abrir('Confirmar pago'))}
+                            {accion('Editar o posponer', () => editarPago(previsto))}
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() => abrir('Eliminar recordatorio')}
+                              style={{ ...centro, minHeight: 48 }}
+                            >
+                              <Text style={t(16, 600, dark ? '#FFACAC' : '#AA2532')}>
+                                Eliminar recordatorio
+                              </Text>
+                            </Pressable>
+                          </>
+                        )}
                       </>
                     )
                   ) : modal === 'Confirmar pago' ? (
                     <>
                       <Text style={t(16)}>
-                        Se registrará un gasto en {previsto.cuenta ?? principal} con la fecha indicada.
+                        Se registrará un gasto en {previsto.cuenta ?? principal} el{' '}
+                        {fechaTexto(hoyDemo.mes, hoyDemo.dia)} (hoy en la demo).
                       </Text>
                       {accion('Confirmar pago', () => {
-                        cambiar((prev) => registrarPago(prev, previsto))
+                        if (!cambiar(registrarPago(datos, { ...previsto, ...hoyDemo }))) return
+                        cambiarMes(hoyDemo.mes)
+                        elegirDia(hoyDemo.dia)
                         cerrarModal()
                         archivar(true)
                       })}
@@ -1385,20 +1482,17 @@ function Hogar() {
                 cerrar(true)
                 notificar(undefined)
                 filtrarRubro('')
-                cambiar(demo)
                 elegirDia(18)
                 filtrar('')
                 buscar('')
                 verTipo('')
-                ajustar({})
-                actualizar([])
-                ponerCuentas([principal])
-                transferencias([])
                 actualizarMetas([])
-                actualizarFondos({ CLP: 0, USD: 0 })
+                actualizarFondos({})
+                actualizarLibros({})
+                guardarCambios([])
+                seleccionarMoneda('CLP')
+                preferir('CLP')
                 personalizar([])
-                repetir([])
-                programar(previstos)
                 escoger(undefined)
                 fijarCuenta('')
                 archivar(false)
@@ -1485,7 +1579,7 @@ function Hogar() {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => {
-                        cambiar((datos) => eliminarMovimiento(datos, detalle.id))
+                        if (!cambiar(eliminarMovimiento(datos, detalle.id))) return
                         seleccionar(undefined)
                         cerrarModal()
                       }}
@@ -1522,6 +1616,14 @@ function Hogar() {
               />
             )}
           </ScrollView>
+          {!!errorSaldo && (
+            <Text
+              accessibilityRole="alert"
+              style={{ ...t(15, 600, dark ? '#FFB1B1' : '#A72E3B'), padding: 16 }}
+            >
+              {errorSaldo}
+            </Text>
+          )}
         </SafeAreaView>
       </View>
     </Modal>
@@ -1535,156 +1637,185 @@ function Hogar() {
       </SafeAreaView>
     )
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: c.fondo }}>
-      <StatusBar style={dark ? 'light' : 'dark'} />
-      <View style={{ width: '100%', maxWidth: 505, flex: 1, alignSelf: 'center' }}>
-        <View
-          style={{
-            ...fila,
-            paddingHorizontal: u(6),
-            minHeight: Math.max(56, u(64)),
-            justifyContent: 'space-between',
-          }}
-        >
-          {icono('Abrir menú', Menu, () => mostrarMenu(true), 26)}
-          <View style={{ ...fila, flex: 1, gap: u(8) }}>
-            {esInicio && marca(34)}
-            <Text style={{ ...t(17, 700), flex: 1 }}>{esInicio ? 'Finanzas del Hogar' : pagina}</Text>
-          </View>
-          {(esInicio || width >= 360) && premium}
-          <View>
-            {icono('Recordatorios', Bell, () => navegar('Recordatorios'), 23)}
-            {!!pagos.length && (
-              <View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  right: 11,
-                  top: 10,
-                  width: 9,
-                  height: 9,
-                  borderWidth: 1.5,
-                  borderColor: c.fondo,
-                  backgroundColor: '#E68634',
-                  borderRadius: 8,
-                }}
-              />
-            )}
-          </View>
-        </View>
-        <ScrollView
-          key={pagina}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{
-            paddingHorizontal: u(15),
-            gap: u(13),
-            paddingBottom: u(14),
-            paddingTop: 2,
-          }}
-        >
-          <Entrada reducido={reducido} espacio={u(13)}>
-            {pantalla}
-          </Entrada>
-        </ScrollView>
-        {aviso && !menu && !modal && (
+    <Divisa.Provider value={moneda}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: c.fondo }}>
+        <StatusBar style={dark ? 'light' : 'dark'} />
+        <View style={{ width: '100%', maxWidth: 505, flex: 1, alignSelf: 'center' }}>
           <View
-            accessibilityLiveRegion="polite"
-            style={{ ...fila, ...centro, backgroundColor: c.menta, gap: 7, minHeight: 38 }}
+            style={{
+              ...fila,
+              paddingHorizontal: u(6),
+              minHeight: Math.max(56, u(64)),
+              justifyContent: 'space-between',
+            }}
           >
-            <Check size={18} color={c.verde} />
-            <Text style={t(14, 600, c.verde)}>{aviso.mensaje}</Text>
-          </View>
-        )}
-        <Saludo
-          key={apertura}
-          visible={esInicio && !menu && !modal && !aviso}
-          azul={c.azul}
-          reducido={reducido}
-          oscuro={dark}
-        />
-        <View
-          style={{
-            ...fila,
-            paddingVertical: 6,
-            paddingHorizontal: 6,
-            backgroundColor: c.hoja,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
-            boxShadow: '0px -3px 16px rgba(10,51,32,.075)',
-          }}
-        >
-          {tabs.map(([label, Icon], i) => (
+            {icono('Abrir menú', Menu, () => mostrarMenu(true), 26)}
+            <View style={{ ...fila, flex: 1, gap: u(8) }}>
+              {esInicio && marca(34)}
+              <Text style={{ ...t(17, 700), flex: 1 }}>{esInicio ? 'Finanzas del Hogar' : pagina}</Text>
+            </View>
+            {esInicio && width >= 360 && premium}
             <Pressable
-              key={label}
               accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: pagina === label }}
-              onPress={() => {
-                if (i === 2) {
-                  seleccionar(undefined)
-                  abrir('Registrar movimiento')
-                } else navegar(label)
-              }}
-              style={{
-                ...centro,
-                flex: i === 1 ? 1.4 : i === 2 ? 0.83 : 1,
-                minHeight: Math.max(48, u(52)),
-                gap: 3,
-                borderRadius: 16,
-                backgroundColor: 'transparent',
-              }}
+              accessibilityLabel={'Moneda activa ' + moneda}
+              onPress={() => navegar('Mis monedas')}
+              style={{ ...centro, minWidth: 46, minHeight: 44 }}
             >
-              {i === 2 ? (
-                <LinearGradient
-                  colors={c.azul ? ['#B5E4FE', '#87B5E7'] : ['#95EF5B', '#5DD62C']}
+              <Text
+                style={{
+                  ...t(13, 700, c.verde),
+                  backgroundColor: c.menta,
+                  paddingHorizontal: 7,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                }}
+              >
+                {moneda}
+              </Text>
+            </Pressable>
+            <View>
+              {icono('Recordatorios', Bell, () => navegar('Recordatorios'), 23)}
+              {!!pagos.length && (
+                <View
+                  pointerEvents="none"
                   style={{
-                    ...centro,
-                    width: Math.max(44, u(51)),
-                    height: Math.max(44, u(51)),
-                    borderRadius: 40,
-                    boxShadow: '0px 4px 7px rgba(81,59,0,.17)',
+                    position: 'absolute',
+                    right: 11,
+                    top: 10,
+                    width: 9,
+                    height: 9,
+                    borderWidth: 1.5,
+                    borderColor: c.fondo,
+                    backgroundColor: '#E68634',
+                    borderRadius: 8,
                   }}
-                >
-                  <Plus color="#08241A" size={u(30)} strokeWidth={2} />
-                </LinearGradient>
-              ) : (
-                <>
-                  <View
+                />
+              )}
+            </View>
+          </View>
+          <ScrollView
+            key={pagina + moneda}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: u(15),
+              gap: u(13),
+              paddingBottom: u(14),
+              paddingTop: 2,
+            }}
+          >
+            <Entrada reducido={reducido} espacio={u(13)}>
+              {pantalla}
+            </Entrada>
+          </ScrollView>
+          {!!errorSaldo && !modal && (
+            <Pressable
+              onPress={() => avisarSaldo('')}
+              accessibilityRole="button"
+              style={{ backgroundColor: c.menta, padding: 12 }}
+            >
+              <Text style={t(14, 600, c.tinta)}>{errorSaldo} ×</Text>
+            </Pressable>
+          )}
+          {aviso && !menu && !modal && (
+            <View
+              accessibilityLiveRegion="polite"
+              style={{ ...fila, ...centro, backgroundColor: c.menta, gap: 7, minHeight: 38 }}
+            >
+              <Check size={18} color={c.verde} />
+              <Text style={t(14, 600, c.verde)}>{aviso.mensaje}</Text>
+            </View>
+          )}
+          <Saludo
+            key={apertura}
+            visible={esInicio && !menu && !modal && !aviso}
+            azul={c.azul}
+            reducido={reducido}
+            oscuro={dark}
+          />
+          <View
+            style={{
+              ...fila,
+              paddingVertical: 6,
+              paddingHorizontal: 6,
+              backgroundColor: c.hoja,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              boxShadow: '0px -3px 16px rgba(10,51,32,.075)',
+            }}
+          >
+            {tabs.map(([label, Icon], i) => (
+              <Pressable
+                key={label}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: pagina === label }}
+                onPress={() => {
+                  if (i === 2) {
+                    seleccionar(undefined)
+                    abrir('Registrar movimiento')
+                  } else navegar(label)
+                }}
+                style={{
+                  ...centro,
+                  flex: i === 1 ? 1.4 : i === 2 ? 0.83 : 1,
+                  minHeight: Math.max(48, u(52)),
+                  gap: 3,
+                  borderRadius: 16,
+                  backgroundColor: 'transparent',
+                }}
+              >
+                {i === 2 ? (
+                  <LinearGradient
+                    colors={c.azul ? ['#B5E4FE', '#87B5E7'] : ['#95EF5B', '#5DD62C']}
                     style={{
                       ...centro,
-                      width: u(48),
-                      minHeight: 31,
-                      borderRadius: 18,
-                      backgroundColor: pagina === label ? c.menta : 'transparent',
+                      width: Math.max(44, u(51)),
+                      height: Math.max(44, u(51)),
+                      borderRadius: 40,
+                      boxShadow: '0px 4px 7px rgba(81,59,0,.17)',
                     }}
                   >
-                    <Icon
-                      color={pagina === label ? c.verde : c.gris}
-                      size={u(24)}
-                      strokeWidth={pagina === label ? 2.1 : 1.65}
-                    />
-                  </View>
-                  <Text
-                    adjustsFontSizeToFit
-                    numberOfLines={1}
-                    style={t(
-                      fontScale > 1.15 ? 10 : 12.3,
-                      pagina === label ? 700 : 500,
-                      pagina === label ? c.verde : c.gris,
-                    )}
-                  >
-                    {label}
-                  </Text>
-                </>
-              )}
-            </Pressable>
-          ))}
+                    <Plus color="#08241A" size={u(30)} strokeWidth={2} />
+                  </LinearGradient>
+                ) : (
+                  <>
+                    <View
+                      style={{
+                        ...centro,
+                        width: u(48),
+                        minHeight: 31,
+                        borderRadius: 18,
+                        backgroundColor: pagina === label ? c.menta : 'transparent',
+                      }}
+                    >
+                      <Icon
+                        color={pagina === label ? c.verde : c.gris}
+                        size={u(24)}
+                        strokeWidth={pagina === label ? 2.1 : 1.65}
+                      />
+                    </View>
+                    <Text
+                      adjustsFontSizeToFit
+                      numberOfLines={1}
+                      style={t(
+                        fontScale > 1.15 ? 10 : 12.3,
+                        pagina === label ? 700 : 500,
+                        pagina === label ? c.verde : c.gris,
+                      )}
+                    >
+                      {label}
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            ))}
+          </View>
         </View>
-      </View>
-      {drawer}
-      {sheet}
-    </SafeAreaView>
+        {drawer}
+        {sheet}
+      </SafeAreaView>
+    </Divisa.Provider>
   )
 }
 

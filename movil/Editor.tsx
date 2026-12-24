@@ -1,3 +1,4 @@
+import { useDinero } from './Divisa'
 import { useRef, useState } from 'react'
 import { View, Text, TextInput, Pressable, Keyboard } from 'react-native'
 import {
@@ -15,8 +16,6 @@ import {
   normalizar,
   fechaTexto,
   leerFecha,
-  pesos,
-  montoCLP,
   principal,
   type Movimiento,
 } from './finanzas'
@@ -36,7 +35,7 @@ type Props = {
   extras?: string[]
   plantilla?: boolean
   programado?: boolean
-  guardar: (valores: Omit<Movimiento, 'id'>) => void
+  guardar: (valores: Omit<Movimiento, 'id'>) => boolean
 }
 const bold = { fontFamily: 'Roboto_700Bold' }
 const row = { flexDirection: 'row', alignItems: 'center', gap: 8 } as const
@@ -58,8 +57,9 @@ export function Editor({
   plantilla = false,
   cuentas = [principal],
 }: Props) {
+  const { importe: importeMoneda, moneda, decimal, leer, editar, ayuda } = useDinero()
   const [concepto, nombrar] = useState(actual?.nombre ?? '')
-  const [importe, escribir] = useState(actual ? pesos(actual.monto) : '')
+  const [importe, escribir] = useState(actual ? editar(actual.monto) : '')
   const [fecha, cambiarFecha] = useState(fechaTexto(actual?.mes ?? mes, actual?.dia ?? dia))
   const [tipo, clasificar] = useState<Movimiento['tipo']>(
     programado ? 'gasto' : (actual?.tipo ?? 'gasto'),
@@ -74,7 +74,7 @@ export function Editor({
   const [lectura, aviso] = useState('')
   const enviado = useRef(false)
   const seleccion = leerFecha(fecha)
-  const monto = montoCLP(importe)
+  const monto = leer(importe)
   const duplicado =
     lectura &&
     tipo === 'gasto' &&
@@ -119,7 +119,7 @@ export function Editor({
       return
     }
     enviado.current = true
-    guardar({
+    const aceptado = guardar({
       nombre: concepto.trim(),
       ...seleccion,
       tipo,
@@ -127,6 +127,7 @@ export function Editor({
       cuenta,
       ...((rubro || anterior?.categoria) && { categoria: rubro || anterior?.categoria }),
     })
+    if (!aceptado) enviado.current = false
   }
   function opcion(nombre: string, activo: boolean, elegir: () => void) {
     return (
@@ -205,14 +206,14 @@ export function Editor({
           })}
         </View>
       )}
-      {!actual && !plantilla && !programado && tipo === 'gasto' && (
+      {moneda === 'CLP' && !actual && !plantilla && !programado && tipo === 'gasto' && (
         <Escaner
           c={c}
           bloquear={bloquear}
           aplicar={(r) => {
             confirmar('')
             mostrar(false)
-            const valor = r.total && r.total <= 99999999 ? pesos(r.total) : ''
+            const valor = r.total && r.total <= 99999999 ? importeMoneda(r.total) : ''
             escribir(valor)
             nombrar(r.comercio)
             cambiarFecha(r.fecha ? r.fecha.split('-').reverse().join('/') : '')
@@ -236,28 +237,26 @@ export function Editor({
       <View
         style={{ backgroundColor: fondo, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 }}
       >
-        <Text style={{ ...label, color: gris, fontSize: 14 }}>Monto · CLP</Text>
+        <Text style={{ ...label, color: gris, fontSize: 14 }}>Monto · {moneda}</Text>
         <TextInput
           accessibilityLabel="Monto"
           returnKeyType="next"
           onSubmitEditing={() => conceptoRef.current?.focus()}
-          placeholder="$0"
-          keyboardType="number-pad"
+          placeholder={decimal ? '0,00' : '0'}
+          keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
           placeholderTextColor={gris}
           style={{ ...bold, color: texto, fontSize: 29, padding: 0, minHeight: 44 }}
           value={importe}
           selectTextOnFocus
           onFocus={() => {
-            if (monto) escribir(String(monto))
+            if (monto) escribir(editar(monto))
           }}
           onBlur={() => {
-            if (monto) escribir(pesos(monto))
+            if (monto) escribir(moneda === 'CLP' ? importeMoneda(monto) : editar(monto))
           }}
           onChangeText={escribir}
         />
-        {!!importe && !monto && (
-          <Text style={{ color: rojo }}>Usa pesos enteros entre $1 y $99.999.999.</Text>
-        )}
+        {!!importe && !monto && <Text style={{ color: rojo }}>{ayuda}</Text>}
       </View>
       <View style={{ gap: 6 }}>
         <Text style={label}>Concepto</Text>

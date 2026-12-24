@@ -1,3 +1,4 @@
+import { useDinero } from './Divisa'
 import { Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import Svg, {
@@ -21,7 +22,14 @@ import {
   PiggyBank,
 } from 'lucide-react-native'
 import { Dinero } from './Apertura'
-import { pesos, periodo, limiteDestacado, type Movimiento, type Presupuesto } from './finanzas'
+import {
+  vencido,
+  hoyDemo,
+  periodo,
+  limiteDestacado,
+  type Movimiento,
+  type Presupuesto,
+} from './finanzas'
 import type { Paleta } from './tema'
 
 const fila = { flexDirection: 'row', alignItems: 'center' } as const
@@ -120,6 +128,7 @@ function Casa({ azul }: { azul: boolean }) {
 }
 type Base = { c: Paleta; oculto: boolean }
 type SaldoProps = Base & {
+  mes: number
   disponible: number
   ingresos: number
   gastos: number
@@ -133,6 +142,7 @@ type SaldoProps = Base & {
 export function Saldo({
   c,
   disponible,
+  mes,
   ingresos,
   gastos,
   apertura,
@@ -143,13 +153,14 @@ export function Saldo({
   privacidad,
   ver,
 }: SaldoProps) {
+  const { importe: importeMoneda } = useDinero()
   const { width, fontScale } = useWindowDimensions()
   const w = Math.min(505, width),
     peque = w < 360,
     p = peque ? 15 : 20
   const monto = (n: number) => <Dinero key={apertura} valor={n} oculto={oculto} reducido={reducido} />
   const tam = (n: number, ancho: number, max: number) =>
-    Math.min(max, Math.floor(ancho / ((oculto ? 6 : pesos(n).length) * 0.55 * fontScale)))
+    Math.min(max, Math.floor(ancho / ((oculto ? 6 : importeMoneda(n).length) * 0.55 * fontScale)))
   const grande = fontScale > 1.25
   return (
     <LinearGradient
@@ -173,7 +184,7 @@ export function Saldo({
         </View>
         <View style={{ ...fila, maxWidth: grande ? '77%' : '66%' }}>
           <Text style={{ ...medio, color: '#EEFFF9', fontSize: peque ? 15 : 16, flexShrink: 1 }}>
-            Saldo disponible
+            {mes > hoyDemo.mes ? 'Saldo proyectado' : 'Saldo disponible'}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -290,19 +301,20 @@ export function ResumenInicio({
   lista,
   navegar,
 }: Base & { pago?: Movimiento; plan: Presupuesto; lista: Movimiento[]; navegar: (s: string) => void }) {
+  const { importe: importeMoneda } = useDinero()
   const { width, fontScale } = useWindowDimensions()
   const limite = oculto ? null : limiteDestacado(plan, lista)
   const alerta = limite && limite.resta < 0
   const compacto = width < 360
   const items = [
     {
-      nombre: 'Próximo pago',
+      nombre: pago && vencido(pago) ? 'Pago vencido' : 'Próximo pago',
       icono: CalendarClock,
       ruta: 'Recordatorios',
       texto: pago
         ? pago.nombre + ' · ' + pago.dia + ' ' + periodo(pago.mes).nombre.slice(0, 3).toLowerCase()
         : 'Sin pagos pendientes',
-      valor: pago ? pesos(pago.monto) : 'Al día',
+      valor: pago ? importeMoneda(pago.monto) : 'Al día',
       color: c.dark ? '#FFD28C' : '#A25705',
       fondo: c.dark ? '#422F1D' : '#FFF1DB',
     },
@@ -311,7 +323,7 @@ export function ResumenInicio({
       icono: PiggyBank,
       ruta: 'Presupuestos',
       texto: limite ? limite.nombre : 'Límites del mes',
-      valor: limite ? pesos(Math.abs(limite.resta)) : 'Fijar límites',
+      valor: limite ? importeMoneda(Math.abs(limite.resta)) : 'Fijar límites',
       color: alerta ? (c.dark ? '#FFB8B6' : '#A93238') : c.verde,
       fondo: alerta ? (c.dark ? '#4C2024' : '#FFE8E5') : c.menta,
     },

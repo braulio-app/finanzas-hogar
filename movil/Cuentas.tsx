@@ -1,3 +1,4 @@
+import { useDinero } from './Divisa'
 import { useState } from 'react'
 import { View, Text, TextInput, Pressable } from 'react-native'
 import { Wallet, ArrowRightLeft, Plus, ChevronRight, ArrowRight } from 'lucide-react-native'
@@ -7,12 +8,14 @@ import {
   normalizar,
   fechaTexto,
   leerFecha,
-  montoCLP,
-  pesos,
   saldosPorCuenta,
   transferir,
   type Movimiento,
   type Traspaso,
+  type ApunteCambio,
+  comprobarFondos,
+  compararFecha,
+  type FechaCorta,
 } from './finanzas'
 
 const bold = { fontFamily: 'Roboto_700Bold' }
@@ -28,12 +31,15 @@ type Props = {
   agregar: (n: string) => void
   traspasos: Traspaso[]
   guardar: (t: Traspaso[]) => void
+  cambios: ApunteCambio[]
+  corte: FechaCorta
   saldo: number
   ver: (cuenta: string) => void
   nuevoId: () => string
 }
 export function Cuentas(p: Props) {
   const { c, cuentas, mes, dia, datos, traspasos, oculto } = p
+  const { importe: importeMoneda, leer, moneda, decimal, ayuda } = useDinero()
   const [modo, modoNuevo] = useState('')
   const [nombre, nom] = useState(''),
     [origen, de] = useState(cuentas[0]),
@@ -41,9 +47,15 @@ export function Cuentas(p: Props) {
   const [valor, val] = useState(''),
     [fecha, diaNuevo] = useState(fechaTexto(mes, dia))
   const [borrar, confirmar] = useState('')
-  const saldos = saldosPorCuenta(cuentas, datos, traspasos, mes)
+  const saldos = saldosPorCuenta(
+    cuentas,
+    datos.filter((x) => compararFecha(x, p.corte) <= 0),
+    traspasos.filter((x) => compararFecha(x, p.corte) <= 0),
+    mes,
+    p.cambios.filter((x) => compararFecha(x, p.corte) <= 0),
+  )
   const lista = traspasos.filter((t) => t.mes === mes).sort((x, y) => y.dia - x.dia)
-  const dinero = (v: number) => (oculto ? '••••••' : pesos(v))
+  const dinero = (v: number) => (oculto ? '••••••' : importeMoneda(v))
   const card = {
     backgroundColor: c.hoja,
     borderRadius: 21,
@@ -52,7 +64,7 @@ export function Cuentas(p: Props) {
     borderWidth: 1,
     borderColor: c.borde,
   }
-  const v = montoCLP(valor),
+  const v = leer(valor),
     f = leerFecha(fecha)
   const duplicada = cuentas.some((x) => normalizar(x) === normalizar(nombre))
   const texto = { color: c.tinta, fontSize: 16 }
@@ -96,7 +108,7 @@ export function Cuentas(p: Props) {
         <TextInput
           value={x}
           onChangeText={set}
-          keyboardType={numeric ? 'number-pad' : 'default'}
+          keyboardType={numeric ? (decimal && s === 'Monto' ? 'decimal-pad' : 'number-pad') : 'default'}
           accessibilityLabel={s}
           maxLength={numeric ? 14 : 24}
           style={{
@@ -142,20 +154,44 @@ export function Cuentas(p: Props) {
   if (modo === 'transferir') {
     if (origen === destino) error = 'Elige dos cuentas distintas.'
     else if (!f || f.mes !== mes) error = 'Elige una fecha de este mes.'
-    else if (valor && !v) error = 'Usa pesos enteros, hasta $99.999.999.'
+    else if (valor && !v) error = ayuda
     else if (v) {
       try {
-        transferir(cuentas, datos, traspasos, { id: 'validar', origen, destino, monto: v, ...f })
+        transferir(
+          cuentas,
+          datos,
+          traspasos,
+          { id: 'validar', origen, destino, monto: v, ...f },
+          p.cambios,
+        )
       } catch {
-        error = 'Saldo insuficiente en esa fecha.'
+        error = 'Saldo insuficiente para esta transferencia o una posterior.'
       }
+    }
+  }
+  function admiteReversion(id: string) {
+    const original = traspasos.find((t) => t.id === id)
+    if (!original) return false
+    try {
+      comprobarFondos(
+        cuentas,
+        datos,
+        traspasos.filter((t) => t.id !== id),
+        p.cambios,
+        { cuenta: original.destino, desde: original },
+      )
+      return true
+    } catch {
+      return false
     }
   }
   return (
     <>
       <View style={card}>
         <View style={fila}>
-          <Text style={{ ...bold, ...texto, flex: 1 }}>Saldo total</Text>
+          <Text style={{ ...bold, ...texto, flex: 1 }}>
+            Saldo · {moneda} · {fechaTexto(p.corte.mes, p.corte.dia)}
+          </Text>
           <Ojo
             c={c}
             oculto={oculto}
@@ -200,7 +236,9 @@ export function Cuentas(p: Props) {
         <View style={card}>
           {input('Nombre de la cuenta', nombre, nom)}
           <Text style={nota}>
-            {duplicada ? 'Ya existe una cuenta con ese nombre.' : 'La cuenta comenzará en $0.'}
+            {duplicada
+              ? 'Ya existe una cuenta con ese nombre.'
+              : 'Saldo inicial de ' + importeMoneda(0) + '.'}
           </Text>
           {boton(
             'Crear cuenta',
@@ -237,13 +275,19 @@ export function Cuentas(p: Props) {
             () => {
               if (!error && v && f) {
                 p.guardar(
-                  transferir(cuentas, datos, traspasos, {
-                    id: p.nuevoId(),
-                    origen,
-                    destino,
-                    monto: v,
-                    ...f,
-                  }),
+                  transferir(
+                    cuentas,
+                    datos,
+                    traspasos,
+                    {
+                      id: p.nuevoId(),
+                      origen,
+                      destino,
+                      monto: v,
+                      ...f,
+                    },
+                    p.cambios,
+                  ),
                 )
                 abrir('')
               }
@@ -271,7 +315,9 @@ export function Cuentas(p: Props) {
                 <Text style={{ ...texto, ...bold }}>{dinero(t.monto)}</Text>
               </View>
               {!oculto &&
-                (borrar === t.id ? (
+                (!admiteReversion(t.id) ? (
+                  <Text style={nota}>Ya usaste esos fondos. No se puede revertir.</Text>
+                ) : borrar === t.id ? (
                   <>
                     <Text style={nota}>¿Revertir la transferencia?</Text>
                     {boton('Sí, revertir', () => {
