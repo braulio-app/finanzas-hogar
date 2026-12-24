@@ -38,7 +38,7 @@ const fuerte = { fontFamily: 'Roboto_700Bold' }
 const centro = { alignItems: 'center', justifyContent: 'center' } as const
 
 // Ilustración vectorial a dos tintas. La moneda comparte el eje de la fachada.
-function Casa({ azul }: { azul: boolean }) {
+export function Casa({ azul, completa = false }: { azul: boolean; completa?: boolean }) {
   const luz = azul ? '#D5F4FF' : '#E8FFC0',
     medio = azul ? '#7FC3FF' : '#A8EE65',
     sombra = azul ? '#295BA3' : '#268151',
@@ -52,7 +52,7 @@ function Casa({ azul }: { azul: boolean }) {
     ['base', medio, fondo],
   ]
   return (
-    <Svg width="100%" height="100%" viewBox="0 0 190 158" fill="none">
+    <Svg width="100%" height="100%" viewBox={completa ? '-4 -23 212 212' : '0 0 190 158'} fill="none">
       <Defs>
         {tintas.map(([id, a, b]) => (
           <Tinta id={id} key={id} x1="0%" y1="0%" x2="40%" y2="100%">
