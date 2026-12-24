@@ -5,6 +5,9 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
+    "preparar-lector": "npm ci --prefix lector --ignore-scripts --no-audit && node lector/preparar.mjs",
+    "web": "npm run preparar-lector && expo start --web",
+    "exportar-web": "npm run preparar-lector && expo export --platform web",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "check": "tsc --noEmit",

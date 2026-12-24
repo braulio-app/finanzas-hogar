@@ -15,7 +15,7 @@ import {
 const fila = { flexDirection: 'row', alignItems: 'center', gap: 8 } as const
 const bold = { fontFamily: 'Roboto_700Bold' }
 type Base = { c: Paleta; oculto: boolean; privacidad: () => void }
-function controles(c: Paleta) {
+export function controles(c: Paleta) {
   function boton(label: string, fn: () => void, activo = true, sec = false, peligro = false) {
     return (
       <Pressable
@@ -49,7 +49,7 @@ function controles(c: Paleta) {
     label: string,
     v: string,
     set: (s: string) => void,
-    tipo: 'texto' | 'fecha' | 'monto' = 'monto',
+    tipo: 'texto' | 'fecha' | 'monto' | 'decimal' = 'monto',
   ) {
     return (
       <View style={{ gap: 6 }} key={label}>
@@ -62,7 +62,9 @@ function controles(c: Paleta) {
           selectTextOnFocus={tipo !== 'texto'}
           returnKeyType="done"
           autoCorrect={false}
-          keyboardType={tipo === 'texto' ? 'default' : 'number-pad'}
+          keyboardType={
+            tipo === 'texto' ? 'default' : tipo === 'decimal' ? 'decimal-pad' : 'number-pad'
+          }
           maxLength={tipo === 'texto' ? 36 : tipo === 'fecha' ? 10 : 18}
           style={{
             color: c.tinta,

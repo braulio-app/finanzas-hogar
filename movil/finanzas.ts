@@ -289,3 +289,30 @@ export const normalizar = (s: string) =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+
+export type Moneda = 'CLP' | 'USD'
+// CLP se guarda en pesos y USD en centavos. Nunca se suman entre sí.
+export function leerAhorro(texto: string, moneda: Moneda) {
+  const v = texto.trim()
+  if (moneda === 'CLP') return v === '0' ? 0 : montoCLP(v)
+  const partes = /^(0|[1-9]\d{0,7})(?:[.,](\d{1,2}))?$/.exec(v)
+  return partes ? Number(partes[1]) * 100 + Number((partes[2] ?? '').padEnd(2, '0')) : null
+}
+export function mostrarAhorro(n: number, moneda: Moneda) {
+  return moneda === 'CLP'
+    ? pesos(n)
+    : 'US' + pesos(Math.floor(n / 100)) + ',' + String(n % 100).padStart(2, '0')
+}
+export function ocurrencia(plantilla: Movimiento, mes: number) {
+  if (mes < plantilla.mes) return null
+  return {
+    ...plantilla,
+    id: 'mensual-' + plantilla.id + '-' + mes,
+    mes,
+    dia: Math.min(plantilla.dia, periodo(mes).dias),
+  }
+}
+export function registrarMes(datos: Movimiento[], plantilla: Movimiento, mes: number) {
+  const m = ocurrencia(plantilla, mes)
+  return !m || datos.some((x) => x.id === m.id) ? datos : guardarMovimiento(datos, m)
+}

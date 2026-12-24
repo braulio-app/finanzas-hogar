@@ -31,7 +31,10 @@ const ayuda = [
   ],
   ['Comparar gastos', 'En Análisis elige una categoría o una semana para ver sus movimientos.'],
   ['Planificar el mes', 'Usa Presupuestos para fijar tu reserva y los límites de cada categoría.'],
-  ['Escáner inteligente', 'El escáner está en preparación. Por ahora registra los gastos con +.'],
+  [
+    'Escáner inteligente',
+    'Toca +, Gasto y Escáner inteligente. En la web puedes leer una foto de prueba. Revisa el resultado antes de confirmar.',
+  ],
 ]
 export function Seccion({
   pagina,

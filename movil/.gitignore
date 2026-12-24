@@ -10,3 +10,4 @@ dist/
 *.keystore
 GoogleService-Info.plist
 google-services.json
+public/lector/

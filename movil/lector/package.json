@@ -1,0 +1,10 @@
+{
+ "name": "finanzas-lector-web",
+ "private": true,
+ "version": "1.0.0",
+ "dependencies": {
+  "@tesseract.js-data/spa": "1.0.0",
+  "tesseract.js": "7.0.0",
+  "tesseract.js-core": "7.0.0"
+ }
+}

@@ -19,6 +19,7 @@ import {
   type Movimiento,
 } from './finanzas'
 
+import { Escaner } from './Escaner'
 import type { Paleta } from './tema'
 type Props = {
   c: Paleta
@@ -27,12 +28,14 @@ type Props = {
   dia: number
   oscuro: boolean
   cuentas?: string[]
+  extras?: string[]
+  plantilla?: boolean
   programado?: boolean
   guardar: (valores: Omit<Movimiento, 'id'>) => void
 }
 const bold = { fontFamily: 'Roboto_700Bold' }
 const row = { flexDirection: 'row', alignItems: 'center', gap: 8 } as const
-const rubros = {
+export const rubros = {
   gasto: ['Alimentación', 'Transporte', 'Vivienda', 'Servicios', 'Salud', 'Educación', 'Ocio', 'Otros'],
   ingreso: ['Sueldo', 'Trabajo extra', 'Otros'],
 }
@@ -44,6 +47,8 @@ export function Editor({
   c,
   guardar,
   programado = false,
+  extras = [],
+  plantilla = false,
   cuentas = [principal],
 }: Props) {
   const [concepto, nombrar] = useState(actual?.nombre ?? '')
@@ -55,10 +60,12 @@ export function Editor({
   const [rubro, elegirRubro] = useState(actual?.categoria ?? '')
   const [cuenta, elegirCuenta] = useState(actual?.cuenta ?? principal)
   const [abierto, desplegar] = useState(false)
+  const [ocupado, bloquear] = useState(false)
+  const [lectura, aviso] = useState('')
   const enviado = useRef(false)
   const seleccion = leerFecha(fecha)
   const monto = montoCLP(importe)
-  const listo = !!(concepto.trim() && seleccion && monto && cuentas.includes(cuenta))
+  const listo = !ocupado && !!(concepto.trim() && seleccion && monto && cuentas.includes(cuenta))
   const { tinta: texto, gris, fondo, verde, menta } = c
   const rojo = oscuro ? '#FFA3A8' : '#AD2C40'
   const label = { ...bold, color: texto, fontSize: 15 }
@@ -126,6 +133,12 @@ export function Editor({
                 accessibilityState={{ checked: activo }}
                 onPress={() => {
                   if (!activo) {
+                    if (lectura) {
+                      aviso('')
+                      escribir('')
+                      nombrar('')
+                      cambiarFecha(fechaTexto(mes, dia))
+                    }
                     clasificar(v)
                     elegirRubro('')
                     desplegar(false)
@@ -148,6 +161,32 @@ export function Editor({
             )
           })}
         </View>
+      )}
+      {!actual && !plantilla && !programado && tipo === 'gasto' && (
+        <Escaner
+          c={c}
+          bloquear={bloquear}
+          aplicar={(r) => {
+            const valor = r.total && r.total <= 99999999 ? pesos(r.total) : ''
+            escribir(valor)
+            nombrar(r.comercio)
+            cambiarFecha(r.fecha ? r.fecha.split('-').reverse().join('/') : '')
+            elegirRubro(r.categoria)
+            desplegar(false)
+            aviso(
+              !valor
+                ? 'Total sin confirmar. Escríbelo antes de guardar.'
+                : !r.fecha
+                  ? 'Completa la fecha antes de guardar.'
+                  : 'Revisa el monto, el comercio y la fecha.',
+            )
+          }}
+        />
+      )}
+      {!!lectura && (
+        <Text accessibilityLiveRegion="polite" style={{ color: gris, lineHeight: 19 }}>
+          {lectura}
+        </Text>
       )}
       <View
         style={{ backgroundColor: fondo, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 }}
@@ -226,7 +265,7 @@ export function Editor({
           accessibilityLabel="Categorías"
           style={{ ...row, flexWrap: 'wrap' }}
         >
-          {['', ...rubros[tipo]].map((r) =>
+          {[...new Set(['', ...rubros[tipo], ...extras])].map((r) =>
             opcion(r || 'Automática', rubro === r, () => {
               elegirRubro(r)
               desplegar(false)
@@ -288,7 +327,15 @@ export function Editor({
       >
         <Check color="white" size={20} />
         <Text style={{ ...bold, fontSize: 16, color: 'white' }}>
-          {actual ? 'Guardar cambios' : programado ? 'Programar' : 'Guardar'}
+          {actual
+            ? 'Guardar cambios'
+            : programado
+              ? 'Programar'
+              : plantilla
+                ? 'Crear plantilla'
+                : lectura
+                  ? 'Confirmar gasto'
+                  : 'Guardar'}
         </Text>
       </Pressable>
     </View>

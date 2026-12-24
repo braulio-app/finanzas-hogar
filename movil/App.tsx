@@ -49,7 +49,13 @@ import {
   House,
   ArrowLeftRight,
   Plus,
-  ChartNoAxesColumn,
+  Target,
+  Tag,
+  Repeat2,
+  Coins,
+  Settings2,
+  UserRound,
+  CloudUpload,
   X,
   Database,
   Landmark,
@@ -79,6 +85,8 @@ import { abonar, planInicial, type Deuda, type Presupuesto } from './finanzas'
 import { Deudas } from './Gestion'
 import { Plan, Seccion, secciones } from './Secciones'
 import { Calendario } from './Calendario'
+import { Categorias, Recurrentes, Metas, Monedas, type Meta } from './Organizar'
+import { registrarMes } from './finanzas'
 import { Editor } from './Editor'
 import {
   guardarMovimiento,
@@ -96,36 +104,33 @@ const grupos: [string, [string, LucideIcon][]][] = [
   [
     '',
     [
-      ['Inicio', House],
-      ['Mis ingresos y gastos', ArrowLeftRight],
+      ['Cuenta y acceso', UserRound],
+      ['Premium', Crown],
+    ],
+  ],
+  [
+    'Organización',
+    [
       ['Mis cuentas', Wallet],
-      ['Calendario', CalendarDays],
+      ['Préstamos', HandCoins],
+      ['Deudas', Landmark],
+      ['Metas de ahorro', Target],
+      ['Presupuestos', PiggyBank],
+      ['Categorías', Tag],
+      ['Movimientos recurrentes', Repeat2],
+      ['Mis monedas', Coins],
       ['Recordatorios', Bell],
     ],
   ],
   [
-    'Organizar',
+    '',
     [
-      ['Deudas', Landmark],
-      ['Préstamos', HandCoins],
-      ['Presupuestos', PiggyBank],
-      ['Análisis', ChartNoAxesColumn],
-    ],
-  ],
-  [
-    'Preferencias',
-    [
-      ['Apariencia', Sun],
-      ['Seguridad y privacidad', ShieldCheck],
+      ['Ajustes', Settings2],
       ['Ayuda', BookOpen],
-      ['Cerrar demo', LogOut],
     ],
   ],
 ]
-const rutas: Record<string, string> = {
-  'Mis ingresos y gastos': 'Movimientos',
-  Ayuda: 'Ayuda y aprendizaje',
-}
+const rutas: Record<string, string> = { Premium: 'Obtener Premium', Ayuda: 'Ayuda y aprendizaje' }
 const tabs: [string, LucideIcon][] = [
   ['Inicio', House],
   ['Movimientos', ArrowLeftRight],
@@ -162,6 +167,12 @@ const programa = [
   'Inicio',
   'Deudas',
   'Préstamos',
+  'Cuenta y acceso',
+  'Ajustes',
+  'Categorías',
+  'Mis monedas',
+  'Metas de ahorro',
+  'Movimientos recurrentes',
 ]
 function Casa({ color }: { color: string }) {
   return (
@@ -199,6 +210,10 @@ function Hogar() {
   const [cuentas, ponerCuentas] = useState([principal])
   const [traspasos, transferencias] = useState<Traspaso[]>([])
   const [cuenta, fijarCuenta] = useState('')
+  const [metas, actualizarMetas] = useState<Meta[]>([])
+  const [fondos, actualizarFondos] = useState({ CLP: 0, USD: 0 })
+  const [extras, personalizar] = useState<string[]>([])
+  const [plantillas, repetir] = useState<Movimiento[]>([])
   const [agenda, programar] = useState(previstos)
   const [previsto, escoger] = useState<Movimiento>()
   const [archivo, archivar] = useState(false)
@@ -535,8 +550,73 @@ function Hogar() {
     ir('Movimientos')
   }
 
+  const comunes = { c, oculto, privacidad: () => ocultar(!oculto) }
   const pantalla =
-    pagina === 'Deudas' || pagina === 'Préstamos' ? (
+    pagina === 'Metas de ahorro' ? (
+      <Metas
+        {...comunes}
+        metas={metas}
+        guardar={actualizarMetas}
+        nuevoId={() => 'meta-' + id.current++}
+      />
+    ) : pagina === 'Mis monedas' ? (
+      <Monedas
+        {...comunes}
+        fondos={fondos}
+        guardar={(m, n) => actualizarFondos((v) => ({ ...v, [m]: n }))}
+      />
+    ) : pagina === 'Categorías' ? (
+      <Categorias c={c} extras={extras} guardar={personalizar} />
+    ) : pagina === 'Cuenta y acceso' ? (
+      <>
+        <View style={{ ...caja, padding: 20, gap: 10 }}>
+          <UserRound color={c.verde} size={32} strokeWidth={1.5} />
+          <Text style={t(21, 700)}>Mi perfil</Text>
+          <Text style={t(16, 500, c.gris)}>Demo sin cuenta conectada</Text>
+          <Text style={t(14, 400, c.gris)}>
+            Solo datos ficticios. Tus cambios se pierden al recargar.
+          </Text>
+        </View>
+        {accion('Seguridad y privacidad', () => navegar('Seguridad y privacidad'))}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => abrir('Cerrar demo')}
+          style={{ ...fila, ...centro, gap: 9, minHeight: 48 }}
+        >
+          <LogOut color={dark ? '#FFB3AD' : '#AC2939'} size={20} />
+          <Text style={t(16, 600, dark ? '#FFB3AD' : '#AC2939')}>Cerrar demo</Text>
+        </Pressable>
+      </>
+    ) : pagina === 'Ajustes' ? (
+      <View style={{ ...caja, paddingHorizontal: 16 }}>
+        {(
+          [
+            ['Apariencia', Sun],
+            ['Seguridad y privacidad', ShieldCheck],
+            ['Copias de seguridad', CloudUpload],
+          ] as const
+        ).map(([k, I], i) => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={k}
+            key={k}
+            onPress={() => navegar(k)}
+            style={{ ...fila, minHeight: 68, gap: 12, borderTopWidth: i ? 1 : 0, borderColor: c.borde }}
+          >
+            <I size={22} strokeWidth={1.65} color={c.verde} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={t(16, 600)}>{k}</Text>
+              {!i && (
+                <Text style={t(14, 400, c.gris)}>
+                  {color} · {modo}
+                </Text>
+              )}
+            </View>
+            <ChevronRight size={17} color={c.gris} />
+          </Pressable>
+        ))}
+      </View>
+    ) : pagina === 'Deudas' || pagina === 'Préstamos' ? (
       <Deudas
         key={pagina}
         prestamo={pagina === 'Préstamos'}
@@ -596,6 +676,18 @@ function Hogar() {
             {icono('Mes siguiente', ChevronRight, () => cambiarMes(mes + 1), 22)}
           </View>
         </View>
+        {pagina === 'Movimientos recurrentes' && (
+          <Recurrentes
+            key={mes}
+            {...comunes}
+            datos={datos}
+            plantillas={plantillas}
+            mes={mes}
+            nuevo={() => abrir('Nuevo recurrente')}
+            registrar={(p) => cambiar((v) => registrarMes(v, p, mes))}
+            quitar={(p) => repetir((v) => eliminarMovimiento(v, p.id))}
+          />
+        )}
         {esInicio && balance}
 
         {esInicio && (
@@ -945,32 +1037,85 @@ function Hogar() {
           style={{
             width: '86%',
             maxWidth: 415,
+            overflow: 'hidden',
             backgroundColor: c.hoja,
             borderTopRightRadius: 24,
             borderBottomRightRadius: 24,
           }}
         >
-          <ScrollView
-            contentContainerStyle={{ paddingHorizontal: u(14), paddingTop: 20, paddingBottom: 12 }}
-          >
-            <View style={{ ...fila, paddingLeft: u(9), gap: u(13), marginBottom: u(13) }}>
-              {marca(46)}
-              <Text style={{ ...t(20, 700), flex: 1 }}>{'Finanzas\ndel Hogar'}</Text>
-              {icono('Cerrar menú', X, () => mostrarMenu(false), 25)}
-            </View>
-            {premium(false)}
+          <ScrollView contentContainerStyle={{ paddingBottom: 14 }}>
+            <LinearGradient
+              colors={c.degradado}
+              start={{ x: 0, y: 0.7 }}
+              end={{ x: 1, y: 0 }}
+              style={{
+                ...fila,
+                paddingVertical: 18,
+                paddingLeft: 18,
+                paddingRight: 8,
+                gap: 11,
+                marginBottom: 6,
+              }}
+            >
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  width: 170,
+                  height: 170,
+                  right: -35,
+                  top: -44,
+                  borderWidth: 1,
+                  borderColor: '#FFFFFF21',
+                  borderRadius: 100,
+                }}
+              />
+              <Pressable
+                onPress={() => navegar('Cuenta y acceso')}
+                accessibilityRole="button"
+                accessibilityLabel="Mi perfil"
+                style={{ ...fila, gap: 12, flex: 1 }}
+              >
+                <View
+                  style={{
+                    ...centro,
+                    width: u(51),
+                    height: u(51),
+                    borderRadius: 40,
+                    backgroundColor: c.acento,
+                  }}
+                >
+                  <UserRound size={u(29)} color="#13220F" strokeWidth={1.7} />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={t(21, 700, 'white')}>Mi perfil</Text>
+                  <Text style={t(14, 500, '#E7F0E6')}>Finanzas del Hogar</Text>
+                </View>
+              </Pressable>
+              <Pressable
+                style={{ ...centro, width: 46, height: 46 }}
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar menú"
+                onPress={() => mostrarMenu(false)}
+              >
+                <X size={24} color="white" />
+              </Pressable>
+            </LinearGradient>
             {grupos.map(([titulo, filas], i) => (
               <View
-                key={titulo}
+                key={i}
                 style={{
+                  marginHorizontal: u(13),
                   borderTopWidth: i ? 1 : 0,
                   borderColor: c.borde,
-                  paddingTop: i ? 10 : 0,
+                  paddingTop: i ? 5 : 0,
                   paddingBottom: i === 2 ? 0 : 10,
                 }}
               >
                 {!!titulo && (
-                  <Text style={{ ...t(18, 700), paddingVertical: 8, paddingLeft: 10 }}>{titulo}</Text>
+                  <Text style={{ ...t(16, 700, c.verde), paddingVertical: 7, paddingLeft: 10 }}>
+                    {titulo}
+                  </Text>
                 )}
                 {filas.map(([label, Icon]) => (
                   <Pressable
@@ -979,25 +1124,34 @@ function Hogar() {
                     onPress={() => navegar(label)}
                     style={({ pressed }) => ({
                       ...fila,
-                      minHeight: altoFila,
+                      minHeight: Math.max(46, altoFila - 2),
                       paddingHorizontal: u(12),
 
                       paddingVertical: 6,
-                      gap: u(14),
+                      gap: u(12),
                       backgroundColor:
                         pressed || (rutas[label] ?? label) === pagina ? c.menta : 'transparent',
                       borderRadius: u(15),
                     })}
                   >
-                    <Icon size={u(22)} color={c.verde} strokeWidth={1.55} />
-                    <Text style={{ ...t(16, (rutas[label] ?? label) === pagina ? 700 : 500), flex: 1 }}>
+                    <Icon
+                      size={u(22)}
+                      color={label === 'Premium' ? (dark ? '#EDC577' : '#90590C') : c.verde}
+                      strokeWidth={1.65}
+                    />
+                    <Text
+                      style={{
+                        ...t(
+                          16,
+                          (rutas[label] ?? label) === pagina ? 700 : 500,
+                          label === 'Premium' ? (dark ? '#EDC577' : '#855511') : c.tinta,
+                        ),
+                        flex: 1,
+                      }}
+                    >
                       {label}
                     </Text>
-                    {label === 'Apariencia' && (
-                      <Text style={t(14, 400, c.gris)}>
-                        {color} · {modo}
-                      </Text>
-                    )}
+                    <ChevronRight size={16} strokeWidth={1.7} color={c.gris} />
                   </Pressable>
                 ))}
               </View>
@@ -1010,6 +1164,13 @@ function Hogar() {
   )
   const cerrarModal = () => abrir('')
   function guardar(valores: Omit<Movimiento, 'id'>) {
+    if (modal === 'Nuevo recurrente') {
+      const p = { ...valores, id: 'plantilla-' + id.current++ }
+      repetir((v) => guardarMovimiento(v, p))
+      cambiarMes(p.mes)
+      cerrarModal()
+      return
+    }
     if (esAgenda) {
       const m = { ...valores, id: previsto?.id ?? 'pr-' + id.current++ }
       programar((prev) => guardarMovimiento(prev, m))
@@ -1062,6 +1223,11 @@ function Hogar() {
               <Text style={{ ...t(21, 700), flex: 1 }}>{modal}</Text>
               {icono('Cerrar', X, cerrarModal)}
             </View>
+            {modal === 'Copias de seguridad' && (
+              <Text style={t(16, 400, c.gris)}>
+                Esta demo no guarda copias ni sincroniza datos. Los cambios se pierden al recargar.
+              </Text>
+            )}
             {modal === 'Obtener Premium' && (
               <>
                 <LinearGradient colors={c.degradado} style={{ padding: 20, borderRadius: 20, gap: 8 }}>
@@ -1209,6 +1375,10 @@ function Hogar() {
                 actualizar([])
                 ponerCuentas([principal])
                 transferencias([])
+                actualizarMetas([])
+                actualizarFondos({ CLP: 0, USD: 0 })
+                personalizar([])
+                repetir([])
                 programar(previstos)
                 escoger(undefined)
                 fijarCuenta('')
@@ -1253,6 +1423,10 @@ function Hogar() {
                     {detalle.pagoId ? (
                       <Text style={t(15, 400, c.gris)}>
                         Al eliminar el gasto, el pago volverá a pendientes.
+                      </Text>
+                    ) : detalle.id.startsWith('mensual-') ? (
+                      <Text style={t(14, 500, c.gris)}>
+                        Movimiento mensual. Para corregirlo, elimínalo y vuelve a registrarlo.
                       </Text>
                     ) : detalle.deudaId ? (
                       <Text style={t(14, 500, c.gris)}>
@@ -1311,7 +1485,10 @@ function Hogar() {
                 )}
               </>
             )}
-            {(esAgenda || modal === 'Registrar movimiento' || modal === 'Editar movimiento') && (
+            {(esAgenda ||
+              modal === 'Nuevo recurrente' ||
+              modal === 'Registrar movimiento' ||
+              modal === 'Editar movimiento') && (
               <Editor
                 key={modal}
                 actual={esAgenda ? previsto : modal === 'Editar movimiento' ? detalle : undefined}
@@ -1320,6 +1497,8 @@ function Hogar() {
                 oscuro={dark}
                 guardar={guardar}
                 programado={esAgenda}
+                plantilla={modal === 'Nuevo recurrente'}
+                extras={extras}
                 cuentas={cuentas}
                 c={c}
               />
