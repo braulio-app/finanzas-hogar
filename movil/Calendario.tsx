@@ -22,6 +22,7 @@ type Props = {
   lista: Movimiento[]
   dark: boolean
   oculto: boolean
+  abrirMes: () => void
   cambiarMes: (n: number) => void
   seleccionar: (n: number) => void
   privacidad: () => void
@@ -44,6 +45,7 @@ export function Calendario({
   dark,
   oculto,
   cambiarMes,
+  abrirMes,
   seleccionar,
   privacidad,
   registrar,
@@ -57,9 +59,11 @@ export function Calendario({
   const semanasDobles = new Set(
     dias.filter((d) => d.ingresos && d.gastos).map((d) => Math.floor((desfase + d.dia - 1) / 7)),
   )
-  const hoy = dias[dia - 1]
+  const elegido = dias[dia - 1]
+  const ahora = new Date()
+  const actual = mes === (ahora.getFullYear() - 2026) * 12 + ahora.getMonth() ? ahora.getDate() : 0
   const compacto = width / fontScale < 357
-  const celdasCortas = width < 355
+  const celdasCortas = width / fontScale < 400
   const mostrar = (n: number) => (oculto ? '••••' : pesos(n))
   const { tinta, gris, hoja, menta: fondo } = c,
     verde = dark ? '#92E8B0' : '#12723A',
@@ -88,25 +92,25 @@ export function Calendario({
   const linea = (positivo: boolean, n: number, activo: boolean) => {
     const color = activo ? (positivo ? '#96F9C9' : '#FFB7B6') : positivo ? verde : rojo
     return (
-      <View style={{ ...row, justifyContent: 'center', height: 16, gap: celdasCortas ? 1 : 2 }}>
+      <View style={{ ...row, justifyContent: 'center', height: 16, gap: 2 }}>
         <View
           style={{
             ...center,
             borderRadius: 9,
-            width: celdasCortas ? 8 : 10,
-            height: celdasCortas ? 8 : 10,
+            width: celdasCortas ? 7 : 9,
+            height: celdasCortas ? 7 : 9,
             backgroundColor: color,
           }}
         >
           <View
-            style={{ width: 6, height: 1.4, backgroundColor: activo || dark ? '#103B31' : 'white' }}
+            style={{ width: 5, height: 1.2, backgroundColor: activo || dark ? '#103B31' : 'white' }}
           />
           {positivo && (
             <View
               style={{
                 position: 'absolute',
-                width: 1.4,
-                height: 6,
+                width: 1.2,
+                height: 5,
                 backgroundColor: activo || dark ? '#103B31' : 'white',
               }}
             />
@@ -162,12 +166,12 @@ export function Calendario({
           adjustsFontSizeToFit
           style={{ ...bold, color, fontSize: compacto ? 17 : 20 }}
         >
-          {mostrar(ingreso ? hoy.ingresos : hoy.gastos)}
+          {mostrar(ingreso ? elegido.ingresos : elegido.gastos)}
         </Text>
       </Pressable>
     )
   }
-  const items = hoy.lista.filter((m) => !filtro || m.tipo === filtro)
+  const items = elegido.lista.filter((m) => !filtro || m.tipo === filtro)
   const diaTexto =
     ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][
       (desfase + dia - 1) % 7
@@ -192,17 +196,24 @@ export function Calendario({
         >
           <View style={{ ...row, justifyContent: 'space-between' }}>
             {cambio(-1)}
-            <Text
-              style={{
-                ...bold,
-                color: 'white',
-                fontSize: compacto ? 18 : 21,
-                flexShrink: 1,
-                textAlign: 'center',
-              }}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Elegir mes"
+              onPress={abrirMes}
+              style={{ ...center, minHeight: 44, flex: 1 }}
             >
-              {titulo}
-            </Text>
+              <Text
+                style={{
+                  ...bold,
+                  color: 'white',
+                  fontSize: compacto ? 18 : 21,
+                  flexShrink: 1,
+                  textAlign: 'center',
+                }}
+              >
+                {titulo}
+              </Text>
+            </Pressable>
             {cambio(1)}
           </View>
           <View
@@ -311,11 +322,13 @@ export function Calendario({
                     const f = dias[i * 7 + j - desfase]
                     if (!f) return <View key={j} style={{ flex: 1 }} />
                     const activo = f.dia === dia
+                    const esHoy = f.dia === actual
                     return (
                       <Pressable
                         key={j}
                         accessibilityRole="button"
                         accessibilityLabel={
+                          (esHoy ? 'Hoy, ' : '') +
                           f.dia +
                           ' de ' +
                           titulo.toLowerCase() +
@@ -331,19 +344,26 @@ export function Calendario({
                           flex: 1,
                           alignItems: 'center',
                           paddingTop: 3,
-                          minHeight: height < 750 || !semanasDobles.has(i) ? 46 : 56,
+                          minHeight: semanasDobles.has(i) ? 58 : height < 750 ? 45 : 50,
                           marginVertical: 1,
-                          borderRadius: 13,
+                          borderRadius: 12,
                           backgroundColor: activo
                             ? c.azul
-                              ? '#30598D'
-                              : '#306B18'
+                              ? '#173864'
+                              : '#0B4934'
                             : f.lista.length
                               ? c.fondo
                               : 'transparent',
                         }}
                       >
-                        <Text style={{ ...bold, fontSize: 15, color: activo ? 'white' : tinta }}>
+                        <Text
+                          style={{
+                            ...bold,
+                            fontSize: 15,
+                            color: activo ? 'white' : esHoy ? c.verde : tinta,
+                            textDecorationLine: esHoy ? 'underline' : 'none',
+                          }}
+                        >
                           {f.dia}
                         </Text>
                         {pagos.some((m) => m.dia === f.dia) && (
@@ -416,9 +436,11 @@ export function Calendario({
       </View>
       <View style={{ ...row, justifyContent: 'space-between', paddingHorizontal: 5 }}>
         <Text style={{ color: gris, fontSize: 15 }}>Balance del día</Text>
-        <Text style={{ ...bold, color: oculto ? gris : hoy.saldo < 0 ? rojo : verde, fontSize: 19 }}>
-          {!oculto && hoy.saldo > 0 ? '+' : ''}
-          {mostrar(hoy.saldo)}
+        <Text
+          style={{ ...bold, color: oculto ? gris : elegido.saldo < 0 ? rojo : verde, fontSize: 19 }}
+        >
+          {!oculto && elegido.saldo > 0 ? '+' : ''}
+          {mostrar(elegido.saldo)}
         </Text>
       </View>
       {vencen.map((x) => (

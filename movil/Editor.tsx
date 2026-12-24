@@ -11,6 +11,8 @@ import {
 } from 'lucide-react-native'
 import {
   categoria,
+  mismoGasto,
+  normalizar,
   fechaTexto,
   leerFecha,
   pesos,
@@ -19,10 +21,13 @@ import {
   type Movimiento,
 } from './finanzas'
 
+import { Fecha } from './Fecha'
 import { Escaner } from './Escaner'
 import type { Paleta } from './tema'
 type Props = {
   c: Paleta
+  datos: Movimiento[]
+  oculto: boolean
   actual?: Movimiento
   mes: number
   dia: number
@@ -41,6 +46,8 @@ export const rubros = {
 }
 export function Editor({
   actual,
+  datos,
+  oculto,
   mes,
   dia,
   oscuro,
@@ -61,10 +68,36 @@ export function Editor({
   const [cuenta, elegirCuenta] = useState(actual?.cuenta ?? principal)
   const [abierto, desplegar] = useState(false)
   const [ocupado, bloquear] = useState(false)
+  const [calendario, mostrar] = useState(false)
+  const [confirmado, confirmar] = useState('')
+  const conceptoRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const [lectura, aviso] = useState('')
   const enviado = useRef(false)
   const seleccion = leerFecha(fecha)
   const monto = montoCLP(importe)
+  const duplicado =
+    lectura &&
+    tipo === 'gasto' &&
+    seleccion &&
+    monto &&
+    mismoGasto(datos, { ...seleccion, monto, nombre: concepto })
+      ? JSON.stringify([fecha, monto, concepto, cuenta])
+      : ''
+  const sugerencias =
+    !actual && !lectura && !oculto && concepto.trim().length >= 2
+      ? [
+          ...new Set(
+            datos
+              .filter(
+                (m) =>
+                  m.tipo === tipo &&
+                  normalizar(m.nombre).startsWith(normalizar(concepto)) &&
+                  normalizar(m.nombre) !== normalizar(concepto),
+              )
+              .map((m) => m.nombre),
+          ),
+        ].slice(0, 3)
+      : []
   const listo = !ocupado && !!(concepto.trim() && seleccion && monto && cuentas.includes(cuenta))
   const { tinta: texto, gris, fondo, verde, menta } = c
   const rojo = oscuro ? '#FFA3A8' : '#AD2C40'
@@ -81,6 +114,10 @@ export function Editor({
   }
   function enviar() {
     if (!listo || !seleccion || !monto || enviado.current) return
+    if (duplicado && confirmado !== duplicado) {
+      confirmar(duplicado)
+      return
+    }
     enviado.current = true
     guardar({
       nombre: concepto.trim(),
@@ -88,7 +125,7 @@ export function Editor({
       tipo,
       monto,
       cuenta,
-      ...(rubro && { categoria: rubro }),
+      ...((rubro || anterior?.categoria) && { categoria: rubro || anterior?.categoria }),
     })
   }
   function opcion(nombre: string, activo: boolean, elegir: () => void) {
@@ -114,7 +151,13 @@ export function Editor({
       </Pressable>
     )
   }
-  const sugerencia = categoria({ nombre: concepto })
+  const anterior =
+    !actual && !lectura && !oculto
+      ? datos.find(
+          (m) => m.tipo === tipo && normalizar(m.nombre) === normalizar(concepto) && m.categoria,
+        )
+      : undefined
+  const sugerencia = anterior?.categoria || categoria({ nombre: concepto })
   const actualRubro = rubro || sugerencia || 'Automática'
   const Flecha = abierto ? ChevronUp : ChevronDown
   return (
@@ -167,6 +210,8 @@ export function Editor({
           c={c}
           bloquear={bloquear}
           aplicar={(r) => {
+            confirmar('')
+            mostrar(false)
             const valor = r.total && r.total <= 99999999 ? pesos(r.total) : ''
             escribir(valor)
             nombrar(r.comercio)
@@ -194,6 +239,8 @@ export function Editor({
         <Text style={{ ...label, color: gris, fontSize: 14 }}>Monto · CLP</Text>
         <TextInput
           accessibilityLabel="Monto"
+          returnKeyType="next"
+          onSubmitEditing={() => conceptoRef.current?.focus()}
           placeholder="$0"
           keyboardType="number-pad"
           placeholderTextColor={gris}
@@ -215,7 +262,9 @@ export function Editor({
       <View style={{ gap: 6 }}>
         <Text style={label}>Concepto</Text>
         <TextInput
+          ref={conceptoRef}
           accessibilityLabel="Concepto"
+          returnKeyType="done"
           placeholder={tipo === 'gasto' ? 'Ej. Supermercado' : 'Ej. Sueldo'}
           placeholderTextColor={gris}
           style={campo}
@@ -223,6 +272,31 @@ export function Editor({
           onChangeText={nombrar}
           maxLength={32}
         />
+        {!!sugerencias.length && (
+          <View style={{ ...row, flexWrap: 'wrap' }}>
+            {sugerencias.map((k) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={'Usar ' + k}
+                key={k}
+                onPress={() => {
+                  nombrar(k)
+                  Keyboard.dismiss()
+                }}
+                style={{
+                  minHeight: 44,
+                  maxWidth: '100%',
+                  paddingHorizontal: 12,
+                  borderRadius: 14,
+                  justifyContent: 'center',
+                  backgroundColor: menta,
+                }}
+              >
+                <Text style={{ color: verde, ...bold }}>{k}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -231,6 +305,7 @@ export function Editor({
         accessibilityState={{ expanded: abierto }}
         onPress={() => {
           Keyboard.dismiss()
+          mostrar(false)
           desplegar(!abierto)
         }}
         style={{
@@ -287,29 +362,59 @@ export function Editor({
       )}
       <View style={{ gap: 6 }}>
         <View style={row}>
-          <CalendarDays size={18} strokeWidth={1.6} color={verde} />
           <Text style={label}>{programado ? 'Vencimiento' : 'Fecha'}</Text>
-          <Text style={{ color: gris }}>DD/MM/AAAA</Text>
         </View>
-        <TextInput
-          accessibilityLabel={programado ? 'Vencimiento' : 'Fecha'}
-          placeholder="DD/MM/AAAA"
-          placeholderTextColor={gris}
-          style={campo}
-          value={fecha}
-          selectTextOnFocus
-          keyboardType="number-pad"
-          onChangeText={(v) => {
-            if (!/^[0-9/]*$/.test(v) || v.replaceAll('/', '').length > 8) {
+        <View style={{ ...row, backgroundColor: fondo, borderRadius: 14 }}>
+          <TextInput
+            accessibilityLabel={programado ? 'Vencimiento' : 'Fecha'}
+            placeholder="DD/MM/AAAA"
+            placeholderTextColor={gris}
+            style={{ ...campo, flex: 1 }}
+            value={fecha}
+            onFocus={() => mostrar(false)}
+            selectTextOnFocus
+            keyboardType="number-pad"
+            onChangeText={(v) => {
+              if (!/^[0-9/]*$/.test(v) || v.replaceAll('/', '').length > 8) {
+                cambiarFecha(v)
+                return
+              }
+              const n = v.replaceAll('/', '')
+              cambiarFecha([n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join('/'))
+            }}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Elegir fecha"
+            accessibilityState={{ expanded: calendario }}
+            onPress={() => {
+              Keyboard.dismiss()
+              desplegar(false)
+              mostrar(!calendario)
+            }}
+            style={{ width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <CalendarDays color={verde} size={22} />
+          </Pressable>
+        </View>
+        {calendario && (
+          <Fecha
+            c={c}
+            inicio={seleccion?.mes ?? mes}
+            valor={fecha}
+            elegir={(v) => {
               cambiarFecha(v)
-              return
-            }
-            const n = v.replaceAll('/', '')
-            cambiarFecha([n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join('/'))
-          }}
-        />
+              mostrar(false)
+            }}
+          />
+        )}
         {!seleccion && <Text style={{ color: rojo }}>Revisa la fecha.</Text>}
       </View>
+      {!!duplicado && (
+        <Text accessibilityRole="alert" style={{ color: rojo, ...bold }}>
+          Ya hay un gasto con ese comercio, fecha y monto. Comprueba si es la misma boleta.
+        </Text>
+      )}
       <Text style={{ color: gris, fontSize: 13 }}>Demo · Solo datos ficticios</Text>
       <Pressable
         accessibilityRole="button"
@@ -334,7 +439,11 @@ export function Editor({
               : plantilla
                 ? 'Crear plantilla'
                 : lectura
-                  ? 'Confirmar gasto'
+                  ? duplicado
+                    ? duplicado === confirmado
+                      ? 'Guardar de todos modos'
+                      : 'Es otro gasto'
+                    : 'Confirmar gasto'
                   : 'Guardar'}
         </Text>
       </Pressable>

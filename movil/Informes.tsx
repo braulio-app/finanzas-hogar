@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { View, Text, Pressable, useWindowDimensions } from 'react-native'
-import Svg, { Path, G, Ellipse } from 'react-native-svg'
+import { Entrada } from './Apertura'
+import Svg, { Path, G, Ellipse, Defs, LinearGradient, Stop } from 'react-native-svg'
 import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { periodo, categoria, informe, pesos, type Movimiento } from './finanzas'
 
@@ -10,6 +11,7 @@ const row = { flexDirection: 'row', alignItems: 'center' } as const
 const centro = { alignItems: 'center', justifyContent: 'center' } as const
 const fuerte = { fontFamily: 'Roboto_700Bold' }
 type Props = {
+  reducido: boolean | null
   datos: Movimiento[]
   mes: number
   c: Paleta
@@ -17,7 +19,7 @@ type Props = {
   privacidad: () => void
   historial: (items: Movimiento[]) => React.ReactNode
 }
-export function Informes({ datos, mes, c, oculto, privacidad, historial }: Props) {
+export function Informes({ reducido, datos, mes, c, oculto, privacidad, historial }: Props) {
   const [tipo, elegir] = useState<Movimiento['tipo']>('gasto')
   const [rubro, ver] = useState('')
   const [semana, enfocar] = useState(-1)
@@ -27,6 +29,17 @@ export function Informes({ datos, mes, c, oculto, privacidad, historial }: Props
   const mensual = vista === 'Meses'
   const actual = informe(datos, mes, tipo)
   const grupos = actual.grupos
+  const anterior = informe(datos, mes - 1, tipo).total
+  const diferencia = actual.total - anterior
+  const comparacion =
+    !anterior || !actual.total || oculto
+      ? ''
+      : !diferencia
+        ? 'Igual que el mes anterior'
+        : pesos(Math.abs(diferencia)) +
+          (diferencia > 0 ? ' más' : ' menos') +
+          ' que en ' +
+          periodo(mes - 1).nombre.toLowerCase()
   const semanas = mensual
     ? Array.from({ length: 5 }, (_, i) => {
         const inicio = mes - 4 + i
@@ -193,6 +206,9 @@ export function Informes({ datos, mes, c, oculto, privacidad, historial }: Props
             )}
           </Pressable>
         </View>
+        {!!comparacion && !mensual && !semanaActiva && !elegido && (
+          <Text style={{ color: c.gris, fontSize: 14 }}>{comparacion}</Text>
+        )}
         {!total ? (
           <Text style={{ color: c.gris }}>Sin {nombre.toLowerCase()} en este período.</Text>
         ) : (
@@ -200,12 +216,30 @@ export function Informes({ datos, mes, c, oculto, privacidad, historial }: Props
             {vista === 'Categorías' && (
               <>
                 {!oculto && (
-                  <View style={{ alignItems: 'center' }}>
+                  <Entrada reducido={reducido}>
                     <Svg width="100%" height={compacto ? 155 : 184} viewBox="0 0 300 182">
-                      {[12, 9, 6, 3, 0].map((dy) => (
+                      <Defs>
+                        {colores.map((color, i) => (
+                          <LinearGradient
+                            id={'pastel' + i}
+                            key={color}
+                            x1="0%"
+                            y1="0%"
+                            x2="55%"
+                            y2="100%"
+                          >
+                            <Stop offset="0" stopColor={colorClaro(color)} />
+                            <Stop offset="1" stopColor={color} />
+                          </LinearGradient>
+                        ))}
+                      </Defs>
+                      <Ellipse cx={150} cy={116} rx={110} ry={52} fill={c.tinta} opacity={0.06} />
+                      {[13, 10, 7, 4, 1, 0].map((dy) => (
                         <G key={dy} y={dy}>
                           {sectores.map(({ g, x, y, color, d }) => {
-                            const fill = dy ? oscurecer(color) : color
+                            const fill = dy
+                              ? oscurecer(color)
+                              : 'url(#pastel' + colores.indexOf(color) + ')'
                             const press = dy ? undefined : () => detalleCategoria(g.nombre)
                             return grupos.length === 1 ? (
                               <Ellipse
@@ -223,6 +257,8 @@ export function Informes({ datos, mes, c, oculto, privacidad, historial }: Props
                                 d={d}
                                 fill={fill}
                                 onPress={press}
+                                stroke={dy ? 'none' : c.hoja}
+                                strokeWidth={dy ? 0 : 1.5}
                                 opacity={elegido && elegido !== g ? 0.55 : 1}
                               />
                             )
@@ -230,7 +266,7 @@ export function Informes({ datos, mes, c, oculto, privacidad, historial }: Props
                         </G>
                       ))}
                     </Svg>
-                  </View>
+                  </Entrada>
                 )}
                 {filas.map((g, i) => {
                   const activo = g === elegido
@@ -287,61 +323,83 @@ export function Informes({ datos, mes, c, oculto, privacidad, historial }: Props
             )}
             {vista !== 'Categorías' && !oculto && (
               <>
-                <View style={{ ...row, alignItems: 'flex-end', marginVertical: 10 }}>
-                  {semanas.map((s, i) => {
-                    const h = (s.monto / max) * 112
-                    const activo = semana === i
-                    const frente = c.azul ? '#3E68A3' : '#459729'
-                    const lado = c.azul ? '#203F72' : '#295A18'
-                    return (
-                      <Pressable
-                        key={s.inicio}
-                        disabled={!s.monto}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          (mensual ? 'Mes ' + periodo(s.inicio).titulo : 'Semana ' + (i + 1)) +
-                          ', ' +
-                          pesos(s.monto)
-                        }
-                        accessibilityState={{ selected: activo }}
-                        onPress={() => enfocar(activo ? -1 : i)}
+                <Entrada key={vista + tipo} reducido={reducido}>
+                  <View style={{ ...row, alignItems: 'flex-end', marginVertical: 12 }}>
+                    {[0, 1, 2].map((n) => (
+                      <View
+                        pointerEvents="none"
+                        key={n}
                         style={{
-                          flex: 1,
-                          alignItems: 'center',
-                          gap: 6,
-                          opacity: semana === -1 || activo ? 1 : 0.55,
-                          minHeight: 0,
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          bottom: 22 + n * 56,
+                          height: 1,
+                          backgroundColor: c.borde,
                         }}
-                      >
-                        <Text style={{ ...fuerte, color: c.tinta, fontSize: 12 }}>
-                          {Number(((s.monto * 100) / total).toFixed(1))
-                            .toString()
-                            .replace('.', ',')}{' '}
-                          %
-                        </Text>
-                        {s.monto > 0 && (
-                          <Svg
-                            width={compacto ? 39 : 48}
-                            height={h + 6}
-                            viewBox={'0 0 48 ' + (h + 6)}
-                            preserveAspectRatio="none"
-                          >
-                            <Path d={'M0 6h39v' + h + 'H0Z'} fill={frente} />
-                            <Path d={'M39 6L48 0v' + h + 'l-9 6Z'} fill={lado} />
-                            <Path d="M0 6L9 0H48L39 6Z" fill={c.acento} />
-                          </Svg>
-                        )}
-                        <Text style={{ color: c.gris, fontSize: 12 }}>
-                          {mensual
-                            ? periodo(s.inicio).nombre.slice(0, 3)
-                            : s.inicio === s.fin
-                              ? s.fin
-                              : s.inicio + '–' + s.fin}
-                        </Text>
-                      </Pressable>
-                    )
-                  })}
-                </View>
+                      />
+                    ))}
+                    {semanas.map((s, i) => {
+                      const h = (s.monto / max) * 112
+                      const activo = semana === i
+                      const frente = c.azul ? '#2967AA' : '#227445'
+                      const lado = c.azul ? '#1A4E86' : '#15552B'
+                      return (
+                        <Pressable
+                          key={s.inicio}
+                          disabled={!s.monto}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            (mensual ? 'Mes ' + periodo(s.inicio).titulo : 'Semana ' + (i + 1)) +
+                            ', ' +
+                            pesos(s.monto)
+                          }
+                          accessibilityState={{ selected: activo }}
+                          onPress={() => enfocar(activo ? -1 : i)}
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            gap: 6,
+                            opacity: semana === -1 || activo ? 1 : 0.55,
+                            minHeight: 0,
+                          }}
+                        >
+                          <Text style={{ ...fuerte, color: c.tinta, fontSize: 12 }}>
+                            {Number(((s.monto * 100) / total).toFixed(1))
+                              .toString()
+                              .replace('.', ',')}{' '}
+                            %
+                          </Text>
+                          {s.monto > 0 && (
+                            <Svg
+                              width={compacto ? 39 : 48}
+                              height={h + 6}
+                              viewBox={'0 0 48 ' + (h + 6)}
+                              preserveAspectRatio="none"
+                            >
+                              <Defs>
+                                <LinearGradient id={'barra' + i} x1="0%" y1="0%" x2="10%" y2="100%">
+                                  <Stop offset="0" stopColor={c.azul ? '#61ACEC' : '#7BD44F'} />
+                                  <Stop offset="1" stopColor={frente} />
+                                </LinearGradient>
+                              </Defs>
+                              <Path d={'M0 6h39v' + h + 'H0Z'} fill={'url(#barra' + i + ')'} />
+                              <Path d={'M39 6L48 0v' + h + 'l-9 6Z'} fill={lado} />
+                              <Path d="M0 6L9 0H48L39 6Z" fill={c.acento} />
+                            </Svg>
+                          )}
+                          <Text style={{ color: c.gris, fontSize: 12 }}>
+                            {mensual
+                              ? periodo(s.inicio).nombre.slice(0, 3)
+                              : s.inicio === s.fin
+                                ? s.fin
+                                : s.inicio + '–' + s.fin}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                </Entrada>
                 {semanas.map((s, i) => {
                   const activo = i === semana
                   const rango = mensual
@@ -392,6 +450,19 @@ function oscurecer(valor: string) {
     [1, 3, 5]
       .map((i) =>
         Math.floor(parseInt(valor.slice(i, i + 2), 16) * 0.72)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  )
+}
+
+function colorClaro(hex: string) {
+  return (
+    '#' +
+    [1, 3, 5]
+      .map((i) =>
+        Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.73 + 255 * 0.27)
           .toString(16)
           .padStart(2, '0'),
       )

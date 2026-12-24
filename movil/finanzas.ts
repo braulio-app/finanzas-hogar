@@ -316,3 +316,41 @@ export function registrarMes(datos: Movimiento[], plantilla: Movimiento, mes: nu
   const m = ocurrencia(plantilla, mes)
   return !m || datos.some((x) => x.id === m.id) ? datos : guardarMovimiento(datos, m)
 }
+
+// Se compara el porcentaje utilizado. Se muestran los pesos que quedan para esa categoría.
+export function limiteDestacado(plan: Presupuesto, lista: Movimiento[]) {
+  const usados = new Map<string, number>()
+  for (const m of lista) {
+    if (m.tipo === 'gasto') {
+      const k = categoria(m)
+      usados.set(k, (usados.get(k) ?? 0) + m.monto)
+    }
+  }
+  let destacado: { nombre: string; resta: number; fraccion: number } | undefined
+  for (const [nombre, limite] of plan.limites) {
+    if (limite <= 0) continue
+    const gasto = usados.get(nombre) ?? 0
+    if (!destacado || gasto / limite > destacado.fraccion)
+      destacado = { nombre, resta: limite - gasto, fraccion: gasto / limite }
+  }
+  return destacado
+}
+
+export function mismoGasto(
+  datos: Movimiento[],
+  nuevo: Pick<Movimiento, 'mes' | 'dia' | 'monto' | 'nombre'>,
+) {
+  const clave = (s: string) => normalizar(s).replace(/\s+/g, ' ')
+  const nombre = clave(nuevo.nombre)
+  return (
+    !!nombre &&
+    datos.some(
+      (m) =>
+        m.tipo === 'gasto' &&
+        m.mes === nuevo.mes &&
+        m.dia === nuevo.dia &&
+        m.monto === nuevo.monto &&
+        clave(m.nombre) === nombre,
+    )
+  )
+}

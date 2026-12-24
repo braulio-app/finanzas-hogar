@@ -18,7 +18,7 @@ const ayuda = [
   ],
   [
     'Leer el calendario',
-    'Verde indica ingresos, rojo indica gastos y naranja indica pagos pendientes. Toca el día para ver el detalle.',
+    'Verde indica ingresos, rojo indica gastos y naranja indica pagos pendientes. Toca un día para ver las cifras exactas o el mes para cambiar de período.',
   ],
   [
     'Programar un pago',
@@ -30,10 +30,13 @@ const ayuda = [
     'Registra el importe pendiente. Cada abono genera un movimiento en Principal. Para corregirlo, elimina ese movimiento y vuelve a registrarlo.',
   ],
   ['Comparar gastos', 'En Análisis elige una categoría o una semana para ver sus movimientos.'],
-  ['Planificar el mes', 'Usa Presupuestos para fijar tu reserva y los límites de cada categoría.'],
+  [
+    'Planificar el mes',
+    'En Presupuestos fija tu reserva y los límites por categoría. Inicio destaca la categoría con mayor porcentaje usado.',
+  ],
   [
     'Escáner inteligente',
-    'Toca +, Gasto y Escáner inteligente. En la web puedes leer una foto de prueba. Revisa el resultado antes de confirmar.',
+    'Toca +, Gasto y Escáner inteligente. En la web puedes leer una foto de prueba. Si coinciden el comercio, la fecha y el monto de otro gasto, revisa la boleta antes de guardar.',
   ],
 ]
 export function Seccion({

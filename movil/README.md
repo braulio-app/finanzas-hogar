@@ -1,8 +1,10 @@
-# Finanzas del Hogar · prototipo móvil
+# Finanzas del Hogar · diseño móvil 3.0
 
-[Referencia anterior de Inicio y menú](docs/inicio-menu.png)
+| Inicio · Verde | Inicio · Azul oscuro | Menú |
+|:---:|:---:|:---:|
+| ![Saldo y presupuesto en verde](docs/inicio-verde-3.png) | ![Tema azul oscuro](docs/inicio-azul-3.png) | ![Menú de la versión 3.0](docs/menu-3.png) |
 
-Proyecto independiente con React Native y Expo para Android e iOS. La captura se obtuvo en Chromium con dos vistas de 390 × 748. Las barras de sistema, los márgenes y las fuentes deben verificarse en teléfonos reales.
+Versión de prueba de React Native y Expo para Android e iOS. Capturas de la versión web en Chromium a 390 × 844 con datos ficticios. El número 3.0 identifica el diseño. La versión de distribución de Expo se mantiene sin cambios.
 
 ## Probar en desarrollo
 
@@ -16,21 +18,22 @@ Usa solo datos ficticios. La demo móvil es independiente de la web de producci�
 
 | Acceso | Acción |
 | --- | --- |
-| Tres líneas | Abre el menú. La X y el área exterior lo cierran. |
+| Tres líneas | Abre Finanzas, Planificación y Configuración. Toca Mi perfil para acceder a Cuenta y acceso. |
 | Cuenta y acceso | Muestra el perfil de demostración y permite cerrar la demo con confirmación. |
 | Ajustes | Agrupa Apariencia, Seguridad y privacidad y el estado de las copias de seguridad. No se crean respaldos. |
 | Ajustes → Apariencia | Selecciona Verde o Azul, después Sistema, Claro u Oscuro. Los colores de ingresos y gastos conservan su significado. |
 | Inicio | Muestra el saldo disponible. El saludo se desvanece y el contador dura 650 ms. La preferencia de movimiento reducido evita las animaciones de apertura. |
-| Flechas de mes | Cambian el período compartido y adaptan la fecha a la duración del mes. |
+| Mes y año | Toca el título para saltar a otro mes o año. Las flechas cambian el período de uno en uno. |
+| Presupuesto en Inicio | Muestra el importe que queda o el exceso de la categoría con mayor porcentaje usado. Toca la tarjeta para consultar todos los límites. |
 | Ojo | Oculta importes y proporciones en pantalla. No bloquea la aplicación. |
-| Ingresos, Gastos y Ver todos | Abren Movimientos con el filtro indicado o con el listado completo. La búsqueda acepta conceptos y categorías sin distinguir tildes. |
+| Ingresos, Gastos y Ver todos | Abren Movimientos con el filtro indicado o con el listado completo. La búsqueda acepta conceptos y categorías sin distinguir tildes. El botón a su derecha filtra una categoría exacta. |
 | Ver desglose | Explica el saldo anterior, balance del mes, pagos pendientes y reserva. Toca de nuevo para cerrar. |
-| + | Registra un ingreso o gasto. La fecha y categoría se pueden cambiar. El importe admite de $1 a $99.999.999 CLP. |
-| + → Gasto → Escáner inteligente | Permite probar con una boleta de ejemplo, seleccionar una imagen en la web o continuar manualmente. Revisa los datos y pulsa Confirmar gasto. |
+| + | Registra un ingreso o gasto. Escribe dos letras para ver sugerencias de conceptos. El calendario del formulario permite elegir la fecha. Tras guardar, la pantalla se mantiene y el período cambia al del movimiento. El importe admite de $1 a $99.999.999 CLP. |
+| + → Gasto → Escáner inteligente | Permite probar con una boleta de ejemplo, seleccionar una imagen en la web o continuar manualmente. Revisa los datos y pulsa Confirmar gasto. Si coinciden comercio, día e importe, cierra el formulario para descartar el duplicado. Solo si son dos compras, toca Es otro gasto y confirma. |
 | Fila de movimiento | Muestra el detalle. Los movimientos manuales admiten edición. Eliminar requiere confirmación. |
 | Calendario | Alterna mes, semana o día. Los días de la cuadrícula corresponden al mes seleccionado. Verde indica ingreso, rojo gasto y naranja pago pendiente. Toca el día para ver los importes exactos. Las abreviaturas k y M se truncan. |
 | Campana, Próximo pago y Recordatorios | Muestran compromisos del mes e historial. Agregar recordatorio también está en Calendario. Editar o posponer cambia el vencimiento. Confirmar pago registra un solo gasto con la fecha indicada. Eliminar ese gasto restaura el pendiente. |
-| Análisis | Compara ingresos o gastos por categoría, períodos de siete días y cinco meses hasta el seleccionado. Toca una porción, barra o fila para ver los movimientos y vuelve a tocar para cerrar. |
+| Análisis | Compara ingresos o gastos por categoría, períodos de siete días y cinco meses hasta el seleccionado. Toca una porción, barra o fila para ver los movimientos. Si hay importes en los dos meses consecutivos se muestra la diferencia entre sus totales. |
 | Premium | Vista previa de beneficios. No inicia compras. |
 | Ayuda y Seguridad y privacidad | Guía por temas, alcance de la demo y visibilidad de montos. |
 

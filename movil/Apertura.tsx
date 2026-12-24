@@ -92,8 +92,8 @@ export function Saludo({
     if (reducido === null) return
     const animacion = Animated.sequence([
       Animated.timing(opacidad, { toValue: 1, duration: reducido ? 0 : 400, useNativeDriver: false }),
-      Animated.delay(reducido ? 9000 : 8600),
-      Animated.timing(opacidad, { toValue: 0, duration: reducido ? 0 : 2200, useNativeDriver: false }),
+      Animated.delay(reducido ? 3000 : 2700),
+      Animated.timing(opacidad, { toValue: 0, duration: reducido ? 0 : 1100, useNativeDriver: false }),
     ])
     animacion.start(({ finished }) => {
       if (finished) terminar(true)
@@ -128,8 +128,45 @@ export function Saludo({
           textAlign: 'center',
         }}
       >
-        {saludoDelDia(hora)}. Bienvenido a Finanzas del Hogar.
+        {saludoDelDia(hora)}. ¡Bienvenido!
       </Text>
+    </Animated.View>
+  )
+}
+
+// La transición no monta una segunda pantalla ni bloquea los controles.
+export function Entrada({
+  reducido,
+  espacio = 0,
+  children,
+}: {
+  reducido: boolean | null
+  espacio?: number
+  children: React.ReactNode
+}) {
+  const nivel = useRef(new Animated.Value(reducido === false ? 0 : 1)).current
+  useEffect(() => {
+    if (reducido !== false) {
+      nivel.setValue(1)
+      return
+    }
+    const anim = Animated.timing(nivel, {
+      toValue: 1,
+      duration: 190,
+      useNativeDriver: Platform.OS !== 'web',
+    })
+    anim.start()
+    return () => anim.stop()
+  }, [nivel, reducido])
+  return (
+    <Animated.View
+      style={{
+        gap: espacio,
+        opacity: nivel.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }),
+        transform: [{ translateY: nivel.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
+      }}
+    >
+      {children}
     </Animated.View>
   )
 }
