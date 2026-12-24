@@ -1,3 +1,6 @@
+import { Bienvenida, type Entrada as SesionHogar } from './Bienvenida'
+import { acceso } from './acceso'
+import { librosIniciales } from './finanzas'
 import { useEffect, useRef, useState } from 'react'
 import {
   BackHandler,
@@ -190,7 +193,7 @@ const programa = [
   'Metas de ahorro',
   'Movimientos recurrentes',
 ]
-function Hogar() {
+function Hogar({ inicial: divisaInicial, ejemplo, uid, salir }: SesionHogar) {
   const { width, height, fontScale } = useWindowDimensions()
   const [modo, tema] = useState<(typeof opciones)[number]>('Sistema')
   const sistema = useColorScheme()
@@ -205,9 +208,9 @@ function Hogar() {
   }, [apertura])
   const [menu, mostrarMenu] = useState(false)
   const [pagina, ir] = useState('Inicio')
-  const [moneda, seleccionarMoneda] = useState<Moneda>('CLP')
-  const [preferida, preferir] = useState<Moneda>('CLP')
-  const [libros, actualizarLibros] = useState<Libros>({})
+  const [moneda, seleccionarMoneda] = useState<Moneda>(divisaInicial)
+  const [preferida, preferir] = useState<Moneda>(divisaInicial)
+  const [libros, actualizarLibros] = useState<Libros>(() => librosIniciales(ejemplo))
   const [cambios, guardarCambios] = useState<Cambio[]>([])
   const [errorSaldo, avisarSaldo] = useState('')
   const libro = libroDe(libros, moneda)
@@ -272,7 +275,6 @@ function Hogar() {
 
   const [desglose, desplegar] = useState(false)
   const [detalle, seleccionar] = useState<Movimiento>()
-  const [cerrada, cerrar] = useState(false)
   const id = useRef(5)
   const s = Math.min(1.17, Math.max(0.82, Math.min(width, 505) / 390))
   const u = (n: number) => Math.round(n * s)
@@ -296,7 +298,9 @@ function Hogar() {
   const enCal = pagina === 'Calendario'
   const plan =
     planes[mes] ??
-    (moneda === 'CLP' ? planInicial(mes) : { meta: 0, reserva: 0, limites: new Map<string, number>() })
+    (ejemplo && moneda === 'CLP'
+      ? planInicial(mes)
+      : { meta: 0, reserva: 0, limites: new Map<string, number>() })
   const reserva = plan.reserva
   const { saldo, disponible, pendientes, pagos, real, corte, cambioActual, proyeccion } = posicion(
     libro,
@@ -529,7 +533,10 @@ function Hogar() {
         guardarCambios={guardarCambios}
         nuevoId={() => 'cambio-' + id.current++}
         preferida={preferida}
-        preferir={preferir}
+        preferir={async (nueva) => {
+          if (uid && acceso) await acceso.guardar(uid, nueva)
+          preferir(nueva)
+        }}
         usar={(m) => {
           seleccionarMoneda(m)
           fijarCuenta('')
@@ -553,7 +560,9 @@ function Hogar() {
         <View style={{ ...caja, padding: 20, gap: 10 }}>
           <UserRound color={c.verde} size={32} strokeWidth={1.5} />
           <Text style={t(21, 700)}>Mi perfil</Text>
-          <Text style={t(16, 500, c.gris)}>Demo 3.1 · Sin cuenta conectada</Text>
+          <Text style={t(16, 500, c.gris)}>
+            {uid ? 'Prueba 3.2 · Cuenta simulada' : 'Demo 3.2 · Sin cuenta conectada'}
+          </Text>
           <Text style={t(14, 400, c.gris)}>
             Solo datos ficticios. Tus cambios se pierden al recargar.
           </Text>
@@ -573,6 +582,7 @@ function Hogar() {
         {(
           [
             ['Apariencia', Sun],
+            ['Mis monedas', Coins],
             ['Seguridad y privacidad', ShieldCheck],
             ['Copias de seguridad', CloudUpload],
           ] as const
@@ -1465,7 +1475,9 @@ function Hogar() {
                     </>
                   ) : (
                     <>
-                      <Text style={t(16)}>¿Eliminar este recordatorio y liberar el monto reservado?</Text>
+                      <Text style={t(16)}>
+                        ¿Eliminar este recordatorio y liberar el monto reservado?
+                      </Text>
                       {accion('Sí, eliminar', () => {
                         programar((prev) => eliminarMovimiento(prev, previsto.id))
                         cerrarModal()
@@ -1482,34 +1494,13 @@ function Hogar() {
                 </>
               )}
             {modal === 'Cerrar demo' && (
-              <Text style={t(16)}>Se borrarán todos los cambios de prueba.</Text>
+              <Text style={t(16)}>
+                {uid
+                  ? 'Se borrarán los movimientos de prueba y se conservará la moneda principal.'
+                  : 'Se borrarán todos los cambios de prueba.'}
+              </Text>
             )}
-            {modal === 'Cerrar demo' &&
-              accion('Cerrar demostración', () => {
-                cerrarModal()
-                cerrar(true)
-                notificar(undefined)
-                filtrarRubro('')
-                elegirDia(18)
-                filtrar('')
-                buscar('')
-                verTipo('')
-                actualizarMetas([])
-                actualizarFondos({})
-                actualizarLibros({})
-                guardarCambios([])
-                seleccionarMoneda('CLP')
-                preferir('CLP')
-                personalizar([])
-                escoger(undefined)
-                fijarCuenta('')
-                archivar(false)
-                desplegar(false)
-                seleccionar(undefined)
-                ir('Inicio')
-                elegir(1)
-                ocultar(false)
-              })}
+            {modal === 'Cerrar demo' && accion('Cerrar demostración', salir)}
             {detalle && (modal === 'Detalle del movimiento' || modal === 'Eliminar movimiento') && (
               <>
                 <View
@@ -1636,14 +1627,6 @@ function Hogar() {
       </View>
     </Modal>
   )
-  if (cerrada)
-    return (
-      <SafeAreaView style={{ flex: 1, ...centro, backgroundColor: c.fondo, gap: 24 }}>
-        {marca(80)}
-        <Text style={t(24, 700)}>Finanzas del Hogar</Text>
-        {accion('Abrir demostración', () => cerrar(false))}
-      </SafeAreaView>
-    )
   return (
     <Divisa.Provider value={moneda}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.fondo }}>
@@ -1838,7 +1821,7 @@ export default function App() {
   if (!ready && !error) return null
   return (
     <SafeAreaProvider>
-      <Hogar />
+      <Bienvenida>{(sesion) => <Hogar {...sesion} />}</Bienvenida>
     </SafeAreaProvider>
   )
 }

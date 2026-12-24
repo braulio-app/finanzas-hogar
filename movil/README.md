@@ -1,4 +1,4 @@
-# Finanzas del Hogar · demo móvil 3.1
+# Finanzas del Hogar · demo móvil 3.2
 
 [Plan de trabajo, seguridad, escáner Premium y asistente](docs/plan-3-1.md)
 
@@ -12,11 +12,34 @@ Versión de prueba de React Native y Expo para Android e iOS. Capturas de la ver
 
 ## Probar en desarrollo
 
-Desde esta carpeta con Node 24 y npm, ejecuta `npm ci`, luego `npm run check` y `npm test`. Usa `npm run android` con un emulador configurado o `npm run ios` en macOS con Xcode y un simulador. Requiere un cliente Expo compatible con el SDK 58. Para revisar el diseño en el navegador usa `npm run web`. Para generar la versión web con el lector ejecuta `npm run exportar-web`. El lector usa el código de `../app/src/archivoBoleta.js` y `../app/src/boletaReconocimiento.js`. Conserva la estructura del repositorio.
+Desde esta carpeta con Node 24.12 o superior de la rama 24 y npm, ejecuta `npm ci`, luego `npm run check` y `npm test`. Usa `npm run android` con un emulador configurado o `npm run ios` en macOS con Xcode y un simulador. Requiere un cliente Expo compatible con el SDK 58. Para revisar el diseño en el navegador usa `npm run web`. Para generar la versión web con el lector ejecuta `npm run exportar-web`. El lector usa el código de `../app/src/archivoBoleta.js` y `../app/src/boletaReconocimiento.js`. Conserva la estructura del repositorio.
+
+## Primera apertura
+
+En la vista previa habitual se puede **Empezar en cero** con cualquiera de las veinte monedas. Al cambiar a CLP se mantiene el libro vacío. **Abrir demostración** carga los ejemplos de febrero con CLP. En Ajustes → Mis monedas se puede elegir la principal y activar otra moneda sin convertir el historial. Salir desmonta toda la sesión. En ambas opciones los cambios son temporales y las fechas de referencia son de prueba.
+
+### Laboratorio de perfiles
+
+Solo para probar en la web local con dos identidades ficticias de Google en Firebase Authentication Emulator. El único dato guardado en Firestore Emulator es la moneda principal, bajo usuarios/{uid}/configuracion/movil. El perfil no contiene registros financieros. No hay credenciales de producción. El primer acceso solicita la moneda y los siguientes la recuperan mientras se conserve el emulador. Las reglas restringen el acceso al documento del propietario y rechazan campos adicionales. Nunca desplegar estas reglas de laboratorio en el proyecto real. Los puertos deben permanecer locales.
+
+Para reproducir con Java 21, Node 24.12 o posterior y Firebase CLI, desde movil, iniciar los emuladores en una terminal y mantenerlos abiertos.
+
+```sh
+firebase emulators:start --only auth,firestore --config tests/firebase/firebase.json --project demo-hogar-movil
+```
+
+En otra terminal dentro de movil, ejecutar las pruebas y abrir la vista local en localhost.
+
+```sh
+node --experimental-strip-types --test tests/firebase/perfil.mjs &&
+EXPO_PUBLIC_EMULADORES=1 npm run web -- --localhost --port 8082
+```
+
+Comprobar que A elige UYU, registra un ingreso de prueba y sale. B elige CUP y no ve ese ingreso. A recupera UYU al volver a entrar, con los movimientos reiniciados. Probar cambiar la principal en Ajustes, cerrar y volver a entrar. Los códigos de Google son simulados. El inicio de sesión nativo real requiere preparar un cliente Android de desarrollo, sus huellas de firma y la configuración del proyecto de pruebas. No se habilita en Expo Go ni desde el dominio de Codespaces.
 
 ## Guía de la demo
 
-Usa solo datos ficticios. La demo móvil es independiente de la web de producción y abre febrero de 2026 con el día 18 seleccionado. Los datos viven en memoria y se pierden al recargar. Cerrar demo descarta todas las pruebas, incluidas las deudas, cuentas y reservas. No hay sesión real, conexión bancaria, sincronización, cobros ni avisos del sistema. La captura desde cámara o galería depende del navegador y todavía no está integrada en el cliente nativo.
+Usa solo datos ficticios. La demo móvil es independiente de la web de producción y usa febrero de 2026 con el día 18 seleccionado. Los datos viven en memoria y se pierden al recargar. Cerrar demo descarta todas las pruebas, incluidas las deudas, cuentas y reservas. No hay sesión real, conexión bancaria, sincronización, cobros ni avisos del sistema. La captura desde cámara o galería depende del navegador y todavía no está integrada en el cliente nativo.
 
 ### Uso diario
 
@@ -24,7 +47,7 @@ Usa solo datos ficticios. La demo móvil es independiente de la web de producci�
 | --- | --- |
 | Tres líneas | Abre Finanzas, Planificación y Configuración. Toca Mi perfil para acceder a Cuenta y acceso. |
 | Cuenta y acceso | Muestra el perfil de demostración y permite cerrar la demo con confirmación. |
-| Ajustes | Agrupa Apariencia, Seguridad y privacidad y el estado de las copias de seguridad. No se crean respaldos. |
+| Ajustes | Agrupa Apariencia, Mis monedas, Seguridad y privacidad y el estado de las copias de seguridad. No se crean respaldos. |
 | Ajustes → Apariencia | Selecciona Verde o Azul, después Sistema, Claro u Oscuro. Los colores de ingresos y gastos conservan su significado. |
 | Inicio | Muestra el saldo disponible. El saludo se desvanece y el contador dura 650 ms. La preferencia de movimiento reducido evita las animaciones de apertura. |
 | Mes y año | Toca el título para saltar a otro mes o año. Las flechas cambian el período de uno en uno. |

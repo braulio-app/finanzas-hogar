@@ -197,7 +197,7 @@ type Props = {
   guardarCambios: (n: Cambio[]) => void
   usar: (m: Moneda) => void
   preferida: Moneda
-  preferir: (m: Moneda) => void
+  preferir: (m: Moneda) => Promise<void>
   nuevoId: () => string
   fondos: Partial<Record<Moneda, number>>
   guardar: (m: Moneda, n: number) => void
@@ -206,6 +206,19 @@ export function Monedas(p: Props) {
   const { c, libros, cambios, oculto, fondos } = p
   const { moneda } = useDinero()
   const [m, elegir] = useState(moneda)
+  const [ocupado, esperar] = useState(false)
+  const [fallo, avisar] = useState(false)
+  async function marcar() {
+    esperar(true)
+    avisar(false)
+    try {
+      await p.preferir(m)
+    } catch {
+      avisar(true)
+    } finally {
+      esperar(false)
+    }
+  }
   const [texto, escribir] = useState('')
   const [modo, abrir] = useState('')
   const { boton, campo } = controles(c, m)
@@ -246,15 +259,20 @@ export function Monedas(p: Props) {
         {m === p.preferida ? (
           <View style={fila}>
             <Star size={16} color={c.verde} />
-            <Text style={nota}>Principal de esta sesión</Text>
+            <Text style={nota}>Moneda principal</Text>
           </View>
         ) : (
           <>
-            {boton('Marcar como principal', () => p.preferir(m), true, true)}
+            {boton(ocupado ? 'Guardando…' : 'Marcar como principal', marcar, !ocupado, true)}
             {boton('Volver a ' + p.preferida, () => p.usar(p.preferida), true, true)}
           </>
         )}
-        {boton('Usar ' + m, () => p.usar(m))}
+        {fallo && (
+          <Text accessibilityRole="alert" style={nota}>
+            No se guardó la preferencia.
+          </Text>
+        )}
+        {boton('Usar ' + m, () => p.usar(m), !ocupado)}
         <Text style={nota}>Cada moneda conserva sus propias cuentas, movimientos y presupuestos.</Text>
       </View>
       {!oculto && (

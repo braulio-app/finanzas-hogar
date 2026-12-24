@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Solo emuladores. El perfil no concede permisos ni almacena movimientos.
+    match /usuarios/{uid}/configuracion/movil {
+      function propio() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      allow get: if propio();
+      allow create, update: if propio()
+        && request.resource.data.keys().hasOnly(['moneda'])
+        && request.resource.data.moneda in [
+          'CLP','USD','UYU','CUP','EUR','MXN','COP','ARS','PEN','BRL','DOP',
+          'VES','BOB','PYG','CRC','GTQ','HNL','NIO','CAD','GBP'
+        ];
+    }
+  }
+}

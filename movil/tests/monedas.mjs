@@ -116,3 +116,14 @@ test('La guía distingue preguntas sobre moneda, escáner y temas desconocidos',
   assert.equal(buscarAyuda('¿Cómo convierto divisas?').length > 0, true)
   assert.deepEqual(buscarAyuda('renta vitalicia'), [])
 })
+
+test('Empezar en cero mantiene las 20 monedas vacías y separadas de la demo', async () => {
+  const { librosIniciales } = await import('../finanzas.ts')
+  const libros = librosIniciales(false)
+  for (const m of codigos) {
+    const libro = libroDe(libros, m)
+    assert.equal(posicion(libro, 1, 0).disponible, 0)
+    assert.equal(libro.datos.length + libro.agenda.length, 0)
+  }
+  assert.equal(posicion(libroDe(librosIniciales(true), 'CLP'), 1, 50000).disponible, 772000)
+})

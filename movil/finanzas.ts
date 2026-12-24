@@ -531,3 +531,8 @@ export function posicion(
     cierre,
   }
 }
+
+// Inicializar CLP explícitamente evita que aparezcan los ejemplos al cambiar de moneda.
+export function librosIniciales(ejemplo: boolean): Libros {
+  return ejemplo ? {} : { CLP: { ...libroDe({}, 'CLP'), datos: [], agenda: [] } }
+}
