@@ -476,6 +476,10 @@ function Hogar() {
       </View>
     )
   }
+  function verPago(m: Movimiento) {
+    escoger(m)
+    abrir('Pago pendiente')
+  }
   function editarPago(m?: Movimiento) {
     escoger(m)
     abrir(m ? 'Editar recordatorio' : 'Agregar recordatorio')
@@ -617,7 +621,7 @@ function Hogar() {
         c={c}
         pagos={pagos.filter((p) => p.mes === mes)}
         recordar={() => editarPago()}
-        verPagos={() => navegar('Recordatorios')}
+        verPago={verPago}
         registrar={registrar}
         mes={mes}
         dia={dia}
@@ -774,10 +778,7 @@ function Hogar() {
                     <Pressable
                       key={m.id}
                       accessibilityRole="button"
-                      onPress={() => {
-                        escoger(m)
-                        abrir('Pago pendiente')
-                      }}
+                      onPress={() => verPago(m)}
                       style={{
                         ...fila,
                         gap: 10,
@@ -1464,11 +1465,18 @@ function Hogar() {
                     </>
                   ) : (
                     <>
-                      <Text style={t(16)}>¿Quitar este pago del calendario y del saldo reservado?</Text>
+                      <Text style={t(16)}>¿Eliminar este recordatorio y liberar el monto reservado?</Text>
                       {accion('Sí, eliminar', () => {
                         programar((prev) => eliminarMovimiento(prev, previsto.id))
                         cerrarModal()
                       })}
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={cerrarModal}
+                        style={{ ...centro, minHeight: 48 }}
+                      >
+                        <Text style={t(16, 600, c.verde)}>Cancelar</Text>
+                      </Pressable>
                     </>
                   )}
                 </>

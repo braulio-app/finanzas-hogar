@@ -17,7 +17,7 @@ type Props = {
   c: Paleta
   pagos: Movimiento[]
   recordar: () => void
-  verPagos: () => void
+  verPago: (pago: Movimiento) => void
   mes: number
   dia: number
   lista: Movimiento[]
@@ -39,7 +39,7 @@ export function Calendario({
   c,
   pagos,
   recordar,
-  verPagos,
+  verPago,
   mes,
   dia,
   lista,
@@ -462,11 +462,13 @@ export function Calendario({
             gap: 10,
             borderRadius: 14,
           }}
-          onPress={verPagos}
+          accessibilityHint="Abre los detalles del recordatorio"
+          onPress={() => verPago(x)}
         >
           <View style={{ backgroundColor: '#F69021', width: 10, height: 10, borderRadius: 5 }} />
           <Text style={{ ...bold, color: tinta, flex: 1 }}>{x.nombre} · Pendiente</Text>
           <Text style={{ color: tinta }}>{mostrar(x.monto)}</Text>
+          <ChevronRight size={17} color={tinta} />
         </Pressable>
       ))}
       <Pressable
