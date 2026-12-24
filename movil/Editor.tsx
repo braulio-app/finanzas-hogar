@@ -1,149 +1,285 @@
-import React, { useState } from 'react'
-import { View, Text, TextInput, Pressable } from 'react-native'
+import { useRef, useState } from 'react'
+import { View, Text, TextInput, Pressable, Keyboard } from 'react-native'
 import {
-  CalendarDays,
   ArrowDownLeft,
   ArrowUpRight,
+  CalendarDays,
   Check,
-  ScanLine,
-  ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
+  Tag,
 } from 'lucide-react-native'
-import { fechaTexto, leerFecha, pesos, montoCLP, type Movimiento } from './finanzas'
+import {
+  categoria,
+  fechaTexto,
+  leerFecha,
+  pesos,
+  montoCLP,
+  principal,
+  type Movimiento,
+} from './finanzas'
 
+import type { Paleta } from './tema'
 type Props = {
+  c: Paleta
   actual?: Movimiento
   mes: number
   dia: number
   oscuro: boolean
+  cuentas?: string[]
+  programado?: boolean
   guardar: (valores: Omit<Movimiento, 'id'>) => void
-  abrir: (pagina: string) => void
 }
 const bold = { fontFamily: 'Roboto_700Bold' }
 const row = { flexDirection: 'row', alignItems: 'center', gap: 8 } as const
-export function Editor({ actual, mes, dia, oscuro, guardar, abrir }: Props) {
+const rubros = {
+  gasto: ['Alimentación', 'Transporte', 'Vivienda', 'Servicios', 'Salud', 'Educación', 'Ocio', 'Otros'],
+  ingreso: ['Sueldo', 'Trabajo extra', 'Otros'],
+}
+export function Editor({
+  actual,
+  mes,
+  dia,
+  oscuro,
+  c,
+  guardar,
+  programado = false,
+  cuentas = [principal],
+}: Props) {
   const [concepto, nombrar] = useState(actual?.nombre ?? '')
   const [importe, escribir] = useState(actual ? pesos(actual.monto) : '')
   const [fecha, cambiarFecha] = useState(fechaTexto(actual?.mes ?? mes, actual?.dia ?? dia))
-  const [tipo, clasificar] = useState<Movimiento['tipo']>(actual?.tipo ?? 'gasto')
+  const [tipo, clasificar] = useState<Movimiento['tipo']>(
+    programado ? 'gasto' : (actual?.tipo ?? 'gasto'),
+  )
+  const [rubro, elegirRubro] = useState(actual?.categoria ?? '')
+  const [cuenta, elegirCuenta] = useState(actual?.cuenta ?? principal)
+  const [abierto, desplegar] = useState(false)
+  const enviado = useRef(false)
   const seleccion = leerFecha(fecha)
   const monto = montoCLP(importe)
-  const listo = !!(concepto.trim() && seleccion && monto)
-  const texto = oscuro ? '#F5FFFA' : '#0C271E',
-    gris = oscuro ? '#BACEC6' : '#536961',
-    fondo = oscuro ? '#13241E' : '#F2F7F4',
-    verde = oscuro ? '#88E4B4' : '#006446',
-    rojo = oscuro ? '#FFA3A8' : '#AD2C40'
+  const listo = !!(concepto.trim() && seleccion && monto && cuentas.includes(cuenta))
+  const { tinta: texto, gris, fondo, verde, menta } = c
+  const rojo = oscuro ? '#FFA3A8' : '#AD2C40'
   const label = { ...bold, color: texto, fontSize: 15 }
   const campo = {
     color: texto,
     backgroundColor: fondo,
     borderRadius: 14,
-    padding: 13,
-    fontSize: 17,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    minHeight: 46,
+    fontSize: 16,
     fontFamily: 'Roboto_400Regular',
   }
   function enviar() {
-    if (!listo || !seleccion || !monto) return
-    guardar({ nombre: concepto.trim(), ...seleccion, tipo, monto })
+    if (!listo || !seleccion || !monto || enviado.current) return
+    enviado.current = true
+    guardar({
+      nombre: concepto.trim(),
+      ...seleccion,
+      tipo,
+      monto,
+      cuenta,
+      ...(rubro && { categoria: rubro }),
+    })
   }
+  function opcion(nombre: string, activo: boolean, elegir: () => void) {
+    return (
+      <Pressable
+        key={nombre}
+        accessibilityRole="radio"
+        accessibilityLabel={nombre}
+        accessibilityState={{ checked: activo }}
+        onPress={elegir}
+        style={{
+          ...row,
+          gap: 4,
+          paddingHorizontal: 10,
+          maxWidth: '100%',
+          minHeight: 44,
+          borderRadius: 14,
+          backgroundColor: activo ? menta : fondo,
+        }}
+      >
+        {activo && <Check color={verde} size={15} />}
+        <Text style={{ ...bold, flexShrink: 1, color: activo ? verde : gris }}>{nombre}</Text>
+      </Pressable>
+    )
+  }
+  const sugerencia = categoria({ nombre: concepto })
+  const actualRubro = rubro || sugerencia || 'Automática'
+  const Flecha = abierto ? ChevronUp : ChevronDown
   return (
-    <View style={{ gap: 13 }}>
-      <View style={row}>
-        {(['gasto', 'ingreso'] as const).map((v) => {
-          const activo = tipo === v,
-            ingreso = v === 'ingreso',
-            Icon = ingreso ? ArrowDownLeft : ArrowUpRight
-          const color = activo ? (ingreso ? verde : rojo) : gris
-          return (
-            <Pressable
-              key={v}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: activo }}
-              onPress={() => clasificar(v)}
-              style={{
-                ...row,
-                justifyContent: 'center',
-                flex: 1,
-                minHeight: 48,
-                borderRadius: 15,
-                backgroundColor: activo
-                  ? ingreso
-                    ? oscuro
-                      ? '#153E32'
-                      : '#DDF7E9'
-                    : oscuro
-                      ? '#41282F'
-                      : '#FFECEE'
-                  : fondo,
-                borderWidth: 1.5,
-                borderColor: activo ? color : 'transparent',
-              }}
-            >
-              <Icon size={19} color={color} />
-              <Text style={{ ...label, color }}>{ingreso ? 'Ingreso' : 'Gasto'}</Text>
-            </Pressable>
-          )
-        })}
-      </View>
-      <View style={{ backgroundColor: fondo, borderRadius: 18, padding: 15, gap: 5 }}>
-        <Text style={{ ...label, color: gris }}>Monto en pesos · CLP</Text>
+    <View style={{ gap: 12 }}>
+      {!programado && (
+        <View style={row} accessibilityRole="radiogroup" accessibilityLabel="Tipo">
+          {(['gasto', 'ingreso'] as const).map((v) => {
+            const activo = tipo === v,
+              ingreso = v === 'ingreso',
+              Icon = ingreso ? ArrowDownLeft : ArrowUpRight
+            const color = activo ? (ingreso ? verde : rojo) : gris
+            return (
+              <Pressable
+                key={v}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: activo }}
+                onPress={() => {
+                  if (!activo) {
+                    clasificar(v)
+                    elegirRubro('')
+                    desplegar(false)
+                  }
+                }}
+                style={{
+                  ...row,
+                  justifyContent: 'center',
+                  flex: 1,
+                  minHeight: 46,
+                  borderRadius: 15,
+                  backgroundColor: activo ? (ingreso ? menta : oscuro ? '#41282F' : '#FFECEE') : fondo,
+                  borderWidth: 1.5,
+                  borderColor: activo ? color : 'transparent',
+                }}
+              >
+                <Icon size={19} strokeWidth={1.7} color={color} />
+                <Text style={{ ...label, color }}>{ingreso ? 'Ingreso' : 'Gasto'}</Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      )}
+      <View
+        style={{ backgroundColor: fondo, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 }}
+      >
+        <Text style={{ ...label, color: gris, fontSize: 14 }}>Monto · CLP</Text>
         <TextInput
           accessibilityLabel="Monto"
           placeholder="$0"
           keyboardType="number-pad"
           placeholderTextColor={gris}
-          style={{ ...bold, color: texto, fontSize: 31, padding: 0 }}
+          style={{ ...bold, color: texto, fontSize: 29, padding: 0, minHeight: 44 }}
           value={importe}
+          selectTextOnFocus
+          onFocus={() => {
+            if (monto) escribir(String(monto))
+          }}
+          onBlur={() => {
+            if (monto) escribir(pesos(monto))
+          }}
           onChangeText={escribir}
         />
         {!!importe && !monto && (
           <Text style={{ color: rojo }}>Usa pesos enteros entre $1 y $99.999.999.</Text>
         )}
-        {!!monto && importe !== pesos(monto) && (
-          <Text style={{ color: verde, ...bold }}>{pesos(monto)}</Text>
-        )}
       </View>
-      <Text style={label}>Concepto</Text>
-      <TextInput
-        accessibilityLabel="Concepto"
-        placeholder="Ej. Supermercado"
-        placeholderTextColor={gris}
-        style={campo}
-        value={concepto}
-        onChangeText={nombrar}
-        maxLength={32}
-      />
-      <View style={row}>
-        <CalendarDays size={18} color={verde} />
-        <Text style={label}>Fecha</Text>
-        <Text style={{ color: gris }}>DD/MM/AAAA</Text>
+      <View style={{ gap: 6 }}>
+        <Text style={label}>Concepto</Text>
+        <TextInput
+          accessibilityLabel="Concepto"
+          placeholder={tipo === 'gasto' ? 'Ej. Supermercado' : 'Ej. Sueldo'}
+          placeholderTextColor={gris}
+          style={campo}
+          value={concepto}
+          onChangeText={nombrar}
+          maxLength={32}
+        />
       </View>
-      <TextInput
-        accessibilityLabel="Fecha"
-        placeholder="DD/MM/AAAA"
-        placeholderTextColor={gris}
-        style={campo}
-        value={fecha}
-        selectTextOnFocus
-        keyboardType="number-pad"
-        onChangeText={(v) => {
-          if (!/^[0-9/]*$/.test(v) || v.replaceAll('/', '').length > 8) {
-            cambiarFecha(v)
-            return
-          }
-          const n = v.replaceAll('/', '')
-          cambiarFecha([n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join('/'))
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Categoría"
+        accessibilityValue={{ text: actualRubro }}
+        accessibilityState={{ expanded: abierto }}
+        onPress={() => {
+          Keyboard.dismiss()
+          desplegar(!abierto)
         }}
-      />
-      {!seleccion && <Text style={{ color: rojo }}>Escribe una fecha válida.</Text>}
-      <Text style={{ color: gris, fontSize: 14 }}>Prueba temporal. Usa solo datos ficticios.</Text>
+        style={{
+          ...row,
+          backgroundColor: fondo,
+          borderRadius: 14,
+          paddingHorizontal: 12,
+          minHeight: 48,
+        }}
+      >
+        <Tag size={18} strokeWidth={1.6} color={verde} />
+        <Text style={label}>Categoría</Text>
+        <Text numberOfLines={1} style={{ flex: 1, textAlign: 'right', color: verde, ...bold }}>
+          {actualRubro}
+        </Text>
+        <Flecha size={18} color={verde} />
+      </Pressable>
+      {abierto && (
+        <TextInput
+          style={campo}
+          placeholder="Categoría personalizada"
+          accessibilityLabel="Categoría personalizada"
+          placeholderTextColor={gris}
+          maxLength={24}
+          value={rubro}
+          onChangeText={elegirRubro}
+        />
+      )}
+      {abierto && (
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Categorías"
+          style={{ ...row, flexWrap: 'wrap' }}
+        >
+          {['', ...rubros[tipo]].map((r) =>
+            opcion(r || 'Automática', rubro === r, () => {
+              elegirRubro(r)
+              desplegar(false)
+            }),
+          )}
+        </View>
+      )}
+      {cuentas.length > 1 && (
+        <View style={{ gap: 6 }}>
+          <Text style={label}>Cuenta</Text>
+          <View
+            style={{ ...row, flexWrap: 'wrap' }}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Cuenta"
+          >
+            {cuentas.map((c) => opcion(c, c === cuenta, () => elegirCuenta(c)))}
+          </View>
+        </View>
+      )}
+      <View style={{ gap: 6 }}>
+        <View style={row}>
+          <CalendarDays size={18} strokeWidth={1.6} color={verde} />
+          <Text style={label}>{programado ? 'Vencimiento' : 'Fecha'}</Text>
+          <Text style={{ color: gris }}>DD/MM/AAAA</Text>
+        </View>
+        <TextInput
+          accessibilityLabel={programado ? 'Vencimiento' : 'Fecha'}
+          placeholder="DD/MM/AAAA"
+          placeholderTextColor={gris}
+          style={campo}
+          value={fecha}
+          selectTextOnFocus
+          keyboardType="number-pad"
+          onChangeText={(v) => {
+            if (!/^[0-9/]*$/.test(v) || v.replaceAll('/', '').length > 8) {
+              cambiarFecha(v)
+              return
+            }
+            const n = v.replaceAll('/', '')
+            cambiarFecha([n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join('/'))
+          }}
+        />
+        {!seleccion && <Text style={{ color: rojo }}>Revisa la fecha.</Text>}
+      </View>
+      <Text style={{ color: gris, fontSize: 13 }}>Demo · Solo datos ficticios</Text>
       <Pressable
         accessibilityRole="button"
         disabled={!listo}
+        accessibilityState={{ disabled: !listo }}
         onPress={enviar}
         style={{
           ...row,
-          backgroundColor: '#00573F',
+          backgroundColor: c.azul ? '#30598D' : '#306B18',
           minHeight: 51,
           opacity: listo ? 1 : 0.5,
           borderRadius: 16,
@@ -152,29 +288,9 @@ export function Editor({ actual, mes, dia, oscuro, guardar, abrir }: Props) {
       >
         <Check color="white" size={20} />
         <Text style={{ ...bold, fontSize: 16, color: 'white' }}>
-          {actual ? 'Guardar cambios' : 'Guardar ejemplo'}
+          {actual ? 'Guardar cambios' : programado ? 'Programar' : 'Guardar'}
         </Text>
       </Pressable>
-      {!actual && (
-        <View style={row}>
-          {(
-            [
-              ['Escáner inteligente', ScanLine],
-              ['Transferir dinero', ArrowLeftRight],
-            ] as const
-          ).map(([label, Icon]) => (
-            <Pressable
-              key={label}
-              accessibilityRole="button"
-              onPress={() => abrir(label)}
-              style={{ alignItems: 'center', justifyContent: 'center', minHeight: 52, flex: 1, gap: 4 }}
-            >
-              <Icon color={verde} />
-              <Text style={{ fontSize: 13, color: verde, textAlign: 'center' }}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
     </View>
   )
 }

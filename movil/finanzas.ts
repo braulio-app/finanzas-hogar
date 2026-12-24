@@ -1,4 +1,7 @@
 export type Movimiento = {
+  categoria?: string
+  cuenta?: string
+  pagoId?: string
   deudaId?: string
   id: string
   mes: number
@@ -151,8 +154,9 @@ const rubros = new Map([
   ['sueldo', 'Sueldo'],
   ['trabajo extra', 'Trabajo extra'],
 ])
-export function categoria(m: Movimiento) {
-  return rubros.get(m.nombre.trim().toLowerCase()) ?? m.nombre.trim()
+export function categoria(m: Pick<Movimiento, 'nombre' | 'categoria'>) {
+  const nombre = m.nombre.trim()
+  return m.categoria?.trim() || rubros.get(nombre.toLowerCase()) || nombre
 }
 export function informe(datos: Movimiento[], mes: number, tipo: Movimiento['tipo']) {
   const items = datos.filter((m) => m.mes === mes && m.tipo === tipo)
@@ -175,7 +179,14 @@ export function informe(datos: Movimiento[], mes: number, tipo: Movimiento['tipo
   return { total, grupos, semanas }
 }
 
-export type Deuda = { id: string; nombre: string; monto: number; cobrar: boolean; vence: string }
+export type Deuda = {
+  prestamo?: boolean
+  id: string
+  nombre: string
+  monto: number
+  cobrar: boolean
+  vence: string
+}
 export function pendienteDe(d: Deuda, datos: Movimiento[]) {
   return datos.reduce((resto, m) => (m.deudaId === d.id ? resto - m.monto : resto), d.monto)
 }
@@ -203,3 +214,78 @@ export function planInicial(mes: number): Presupuesto {
     ]),
   }
 }
+
+export const previstos: Movimiento[] = [
+  { id: 'prev-ene', nombre: 'Luz', monto: 32000, dia: 18, mes: 0, tipo: 'gasto' },
+  { id: 'prev-feb', nombre: 'Arriendo', monto: 120000, dia: 28, mes: 1, tipo: 'gasto' },
+]
+export function porPagar(programados: Movimiento[], datos: Movimiento[], mes: number) {
+  const pagados = new Set(datos.map((m) => m.pagoId))
+  return programados.filter((p) => p.mes === mes && !pagados.has(p.id)).sort((a, b) => a.dia - b.dia)
+}
+export function registrarPago(datos: Movimiento[], p: Movimiento) {
+  if (datos.some((m) => m.pagoId === p.id)) return datos
+  if (p.tipo !== 'gasto' || !p.id || p.deudaId || p.pagoId) throw new Error('Pago inválido')
+  return guardarMovimiento(datos, { ...p, id: 'pagado-' + p.id, pagoId: p.id })
+}
+export const principal = 'Principal'
+export type Traspaso = {
+  id: string
+  origen: string
+  destino: string
+  mes: number
+  dia: number
+  monto: number
+}
+export function saldosPorCuenta(
+  cuentas: string[],
+  datos: Movimiento[],
+  traspasos: Traspaso[],
+  mes: number,
+) {
+  const saldos = new Map(cuentas.map((k) => [k, 0]))
+  function sumar(k: string, n: number) {
+    const total = (saldos.get(k) ?? NaN) + n
+    if (!Number.isSafeInteger(total)) throw new Error('Cuenta o saldo inválido')
+    saldos.set(k, total)
+  }
+  for (const m of datos)
+    if (m.mes <= mes) sumar(m.cuenta ?? principal, m.tipo === 'ingreso' ? m.monto : -m.monto)
+  for (const t of traspasos)
+    if (t.mes <= mes) {
+      sumar(t.origen, -t.monto)
+      sumar(t.destino, t.monto)
+    }
+  return saldos
+}
+export function transferir(cuentas: string[], datos: Movimiento[], traspasos: Traspaso[], t: Traspaso) {
+  if (
+    !t.id ||
+    traspasos.some((x) => x.id === t.id) ||
+    t.origen === t.destino ||
+    !cuentas.includes(t.origen) ||
+    !cuentas.includes(t.destino) ||
+    !Number.isSafeInteger(t.monto) ||
+    t.monto < 1 ||
+    t.monto > 99999999 ||
+    !Number.isInteger(t.mes) ||
+    !Number.isInteger(t.dia) ||
+    t.dia < 1 ||
+    t.dia > periodo(t.mes).dias
+  )
+    throw new Error('Transferencia inválida')
+  const hasta = (x: { mes: number; dia: number }) =>
+    x.mes < t.mes || (x.mes === t.mes && x.dia <= t.dia)
+  if (
+    t.monto >
+    saldosPorCuenta(cuentas, datos.filter(hasta), traspasos.filter(hasta), t.mes).get(t.origen)!
+  )
+    throw new Error('Saldo insuficiente en esa fecha')
+  return [t, ...traspasos]
+}
+export const normalizar = (s: string) =>
+  s
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')

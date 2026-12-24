@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { Text, View, Pressable, TextInput } from 'react-native'
-import { ArrowUpRight, ArrowDownLeft, Eye, EyeOff } from 'lucide-react-native'
+import { ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Pencil, Trash2 } from 'lucide-react-native'
 import type { Paleta } from './Informes'
 import {
+  fechaTexto,
   leerFecha,
   montoCLP,
   pesos,
@@ -15,23 +16,30 @@ const fila = { flexDirection: 'row', alignItems: 'center', gap: 8 } as const
 const bold = { fontFamily: 'Roboto_700Bold' }
 type Base = { c: Paleta; oculto: boolean; privacidad: () => void }
 function controles(c: Paleta) {
-  function boton(label: string, fn: () => void, activo = true, sec = false) {
+  function boton(label: string, fn: () => void, activo = true, sec = false, peligro = false) {
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: !activo }}
         disabled={!activo}
         onPress={fn}
-        style={{
-          backgroundColor: sec ? c.menta : c.verde,
-          opacity: activo ? 1 : 0.5,
-          minHeight: 46,
+        style={({ pressed }) => ({
+          backgroundColor: peligro ? '#A82237' : sec ? c.menta : c.verde,
+          opacity: !activo ? 0.5 : pressed ? 0.78 : 1,
+          minHeight: 48,
           padding: 10,
           borderRadius: 15,
           justifyContent: 'center',
-        }}
+        })}
       >
-        <Text style={{ ...bold, textAlign: 'center', color: sec ? c.verde : c.hoja, fontSize: 15 }}>
+        <Text
+          style={{
+            ...bold,
+            textAlign: 'center',
+            color: peligro ? '#FFFFFF' : sec ? c.verde : c.hoja,
+            fontSize: 15,
+          }}
+        >
           {label}
         </Text>
       </Pressable>
@@ -49,8 +57,13 @@ function controles(c: Paleta) {
         <TextInput
           accessibilityLabel={label}
           value={v}
+          placeholder={tipo === 'fecha' ? 'DD/MM/AAAA' : tipo === 'monto' ? '$ CLP' : undefined}
+          placeholderTextColor={c.gris}
+          selectTextOnFocus={tipo !== 'texto'}
+          returnKeyType="done"
+          autoCorrect={false}
           keyboardType={tipo === 'texto' ? 'default' : 'number-pad'}
-          maxLength={tipo === 'texto' ? 36 : tipo === 'fecha' ? 10 : 14}
+          maxLength={tipo === 'texto' ? 36 : tipo === 'fecha' ? 10 : 18}
           style={{
             color: c.tinta,
             fontSize: 17,
@@ -85,13 +98,14 @@ export function Ojo({ c, oculto, privacidad }: Base) {
       accessibilityRole="button"
       accessibilityLabel={oculto ? 'Mostrar montos' : 'Ocultar montos'}
       onPress={privacidad}
-      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
     >
       <Icon size={21} strokeWidth={1.6} color={c.verde} />
     </Pressable>
   )
 }
 type Props = Base & {
+  prestamo: boolean
   deudas: Deuda[]
   datos: Movimiento[]
   fecha: string
@@ -102,23 +116,34 @@ type Props = Base & {
 export function Deudas(p: Props) {
   const { c, oculto, deudas, datos, actualizar } = p
   const { campo, boton } = controles(c)
-  const [cobrar, tab] = useState(false)
-  const [modo, modoNuevo] = useState(''),
+  const [cobrar, tab] = useState(p.prestamo)
+  const [hist, mostrar] = useState(false)
+  type Modo = '' | 'editar' | 'alta' | 'borrar' | 'pago'
+  const [modo, modoNuevo] = useState<Modo>(''),
     [id, elegir] = useState('')
   const [nombre, nom] = useState(''),
     [valor, val] = useState(''),
     [fecha, dia] = useState('')
   const d = deudas.find((x) => x.id === id)
-  const lista = deudas.filter((x) => x.cobrar === cobrar)
-  const total = lista.reduce((s, x) => s + pendienteDe(x, datos), 0)
+  const todas = deudas
+    .filter((x) => !!x.prestamo === p.prestamo && x.cobrar === cobrar)
+    .map((x) => ({ x, falta: pendienteDe(x, datos) }))
+  const lista = todas.filter((x) => (hist ? x.falta === 0 : x.falta > 0))
+  const total = todas.reduce((s, { falta }) => s + falta, 0)
   const n = montoCLP(valor),
     pago = modo === 'pago'
   const resto = d ? pendienteDe(d, datos) : 0
   const valido = !!(n && leerFecha(fecha) && (pago ? n <= resto : nombre.trim()))
   const tarjeta = { backgroundColor: c.hoja, padding: 17, gap: 12, borderRadius: 19 }
-  const T = cobrar ? ArrowDownLeft : ArrowUpRight
+  const error = !leerFecha(fecha)
+    ? 'Revisa la fecha (DD/MM/AAAA).'
+    : pago && n && n > resto
+      ? 'El abono supera el pendiente.'
+      : !n && valor
+        ? 'Ingresa de $1 a $99.999.999, sin decimales.'
+        : ''
   const enviado = React.useRef(false)
-  function abrir(m: string, x?: Deuda) {
+  function abrir(m: Modo, x?: Deuda) {
     if (m) enviado.current = false
     modoNuevo(m)
     elegir(x?.id ?? '')
@@ -131,38 +156,68 @@ export function Deudas(p: Props) {
     enviado.current = true
     if (pago && d) p.pagar(d, n, fecha)
     else {
-      const fila = { id: d?.id ?? p.nuevoId(), nombre: nombre.trim(), monto: n, cobrar, vence: fecha }
+      const fila = {
+        prestamo: p.prestamo,
+        id: d?.id ?? p.nuevoId(),
+        nombre: nombre.trim(),
+        monto: n,
+        cobrar,
+        vence: fecha,
+      }
       actualizar(d ? deudas.map((x) => (x.id === id ? fila : x)) : [fila, ...deudas])
     }
     abrir('')
   }
   return (
     <>
-      <View style={fila}>
-        {['Por pagar', 'Por cobrar'].map((t, i) => (
-          <Pressable
-            key={t}
-            accessibilityRole="button"
-            accessibilityState={{ selected: cobrar === !!i }}
-            onPress={() => {
-              tab(!!i)
-              abrir('')
-            }}
-            style={{
-              flex: 1,
-              padding: 14,
-              borderRadius: 16,
-              backgroundColor: cobrar === !!i ? c.menta : c.hoja,
-            }}
-          >
-            <Text style={{ ...bold, color: c.verde, textAlign: 'center' }}>{t}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {p.prestamo && (
+        <View style={{ ...fila, gap: 3, backgroundColor: c.hoja, borderRadius: 18, padding: 4 }}>
+          {['Me prestaron', 'Yo presté'].map((t, i) => {
+            const seleccionado = cobrar === Boolean(i)
+            const Icon = i ? ArrowDownLeft : ArrowUpRight
+            const color = seleccionado ? c.hoja : c.gris
+            return (
+              <Pressable
+                key={t}
+                accessibilityRole="button"
+                accessibilityState={{ selected: seleccionado }}
+                onPress={() => {
+                  if (!seleccionado) {
+                    tab(Boolean(i))
+                    abrir('')
+                  }
+                }}
+                style={{
+                  ...fila,
+                  flex: 1,
+                  minHeight: 48,
+                  paddingHorizontal: 6,
+                  borderRadius: 14,
+                  justifyContent: 'center',
+                  backgroundColor: seleccionado ? c.verde : c.hoja,
+                }}
+              >
+                <Icon size={18} color={color} strokeWidth={1.7} />
+                <Text style={{ ...bold, color, flexShrink: 1 }}>{t}</Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      )}
       <View style={tarjeta}>
         <View style={fila}>
-          <T color={c.verde} size={22} />
-          <Text style={{ flex: 1, color: c.gris }}>Total pendiente</Text>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ color: c.gris }}>
+              {cobrar ? 'Por cobrar' : 'Por pagar'} · Todos los meses
+            </Text>
+            <Text
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              style={{ ...bold, fontSize: 28, color: c.tinta }}
+            >
+              {oculto ? '••••••' : pesos(total)}
+            </Text>
+          </View>
           <Ojo
             {...p}
             privacidad={() => {
@@ -171,14 +226,20 @@ export function Deudas(p: Props) {
             }}
           />
         </View>
-        <Text style={{ ...bold, fontSize: 27, color: c.tinta }}>
-          {oculto ? '••••••' : pesos(total)}
-        </Text>
-        <Text style={{ color: c.gris, lineHeight: 20 }}>
-          Todos los meses. Solo los pagos y cobros registrados cambian el saldo. Usa datos ficticios.
-        </Text>
-        {!oculto && !modo && boton(cobrar ? 'Nuevo préstamo' : 'Nueva deuda', () => abrir('alta'))}
+        {!oculto &&
+          !modo &&
+          !hist &&
+          boton(p.prestamo ? 'Agregar préstamo' : 'Agregar deuda', () => abrir('alta'))}
       </View>
+      {!modo && (
+        <View style={fila}>
+          {['Activos', 'Historial'].map((t, i) => (
+            <View key={t} style={{ flex: 1 }}>
+              {boton(t, () => mostrar(!!i), true, hist !== !!i)}
+            </View>
+          ))}
+        </View>
+      )}
       {!oculto && modo ? (
         <View style={tarjeta}>
           <Text style={{ ...bold, fontSize: 18, color: c.tinta }}>
@@ -190,17 +251,25 @@ export function Deudas(p: Props) {
                   : 'Registrar pago'
                 : d
                   ? 'Editar registro'
-                  : cobrar
+                  : p.prestamo
                     ? 'Nuevo préstamo'
                     : 'Nueva deuda'}
           </Text>
           {modo === 'borrar' ? (
             <>
-              <Text style={{ color: c.tinta }}>{nombre}</Text>
-              {boton('Sí, eliminar', () => {
-                actualizar(deudas.filter((x) => x.id !== id))
-                abrir('')
-              })}
+              <Text style={{ color: c.tinta }}>
+                {nombre} · {d && pesos(d.monto)}
+              </Text>
+              {boton(
+                'Sí, eliminar',
+                () => {
+                  actualizar(deudas.filter((x) => x.id !== id))
+                  abrir('')
+                },
+                true,
+                false,
+                true,
+              )}
             </>
           ) : (
             <>
@@ -209,21 +278,30 @@ export function Deudas(p: Props) {
                   {nombre} · Pendiente {pesos(resto)}
                 </Text>
               ) : (
-                campo('Concepto', nombre, nom, 'texto')
+                campo(p.prestamo ? 'Persona' : 'Concepto', nombre, nom, 'texto')
               )}
               {campo(pago ? 'Abono' : 'Monto total', valor, val)}
               {campo(pago ? 'Fecha del abono' : 'Vencimiento', fecha, dia, 'fecha')}
-              <Text style={{ color: c.gris }}>
-                {!leerFecha(fecha)
-                  ? 'Usa una fecha válida DD/MM/AAAA.'
-                  : pago && n && n > resto
-                    ? 'El abono supera el pendiente.'
-                    : !n && valor
-                      ? 'Ingresa pesos enteros entre $1 y $99.999.999.'
-                      : pago
-                        ? 'El abono aparecerá en Movimientos.'
-                        : 'El vencimiento es una referencia. No se envían avisos.'}
-              </Text>
+              {error ? (
+                <Text accessibilityRole="alert" style={{ color: c.tinta }}>
+                  {error}
+                </Text>
+              ) : pago && n ? (
+                <View
+                  accessibilityLiveRegion="polite"
+                  style={{ backgroundColor: c.menta, borderRadius: 12, padding: 12, gap: 4 }}
+                >
+                  <Text style={{ color: c.verde, ...bold }}>
+                    {cobrar ? 'Ingreso +' : 'Gasto −'}
+                    {pesos(n)}
+                  </Text>
+                  <Text style={{ color: c.tinta }}>
+                    {resto === n ? 'Quedará saldado' : 'Quedará pendiente ' + pesos(resto - n)}
+                  </Text>
+                </View>
+              ) : !pago ? (
+                <Text style={{ color: c.gris, lineHeight: 20 }}>Solo los abonos cambian tu saldo.</Text>
+              ) : null}
               {boton(pago ? 'Confirmar abono' : 'Guardar registro', guardar, valido)}
             </>
           )}
@@ -231,42 +309,78 @@ export function Deudas(p: Props) {
         </View>
       ) : !lista.length ? (
         <Text style={{ color: c.gris, textAlign: 'center', padding: 15 }}>
-          {cobrar ? 'Sin cobros pendientes' : 'Sin deudas registradas'}
+          {hist
+            ? 'Sin registros finalizados'
+            : cobrar
+              ? 'Sin cobros pendientes'
+              : 'Sin deudas registradas'}
         </Text>
       ) : (
-        lista.map((x) => {
-          const falta = pendienteDe(x, datos)
+        lista.map(({ x, falta }) => {
+          const sinPagos = falta === x.monto
           return (
-            <View key={x.id} style={tarjeta}>
-              <Text style={{ ...bold, fontSize: 18, color: c.tinta }}>{x.nombre}</Text>
-              <Text style={{ color: c.gris }}>Vence el {x.vence}</Text>
+            <View key={x.id} style={{ ...tarjeta, gap: 10 }}>
+              <View style={fila}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={{ ...bold, fontSize: 17, color: c.tinta }}>{x.nombre}</Text>
+                  <Text style={{ color: c.gris }}>Vence el {x.vence}</Text>
+                </View>
+                {!oculto && sinPagos && (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Editar"
+                      accessibilityHint={x.nombre}
+                      onPress={() => abrir('editar', x)}
+                      style={{ height: 48, width: 48, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Pencil size={19} color={c.verde} strokeWidth={1.6} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Eliminar"
+                      accessibilityHint={x.nombre}
+                      onPress={() => abrir('borrar', x)}
+                      style={{ height: 48, width: 48, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Trash2 size={19} color={c.gris} strokeWidth={1.6} />
+                    </Pressable>
+                  </>
+                )}
+              </View>
               {!oculto && (
                 <>
-                  <View style={{ backgroundColor: c.menta, borderRadius: 8, height: 8 }}>
-                    <View
-                      style={{
-                        height: 8,
-                        borderRadius: 8,
-                        width: `${100 * (1 - falta / x.monto)}%`,
-                        backgroundColor: c.verde,
-                      }}
-                    />
-                  </View>
                   <Text style={{ ...bold, color: c.tinta }}>
-                    {falta ? 'Pendiente ' + pesos(falta) : 'Saldado'} · Total {pesos(x.monto)}
+                    {falta ? 'Pendiente ' + pesos(falta) : 'Saldado'}
+                    {sinPagos ? '' : ' · Total ' + pesos(x.monto)}
                   </Text>
-                  {falta > 0 &&
-                    boton(cobrar ? 'Registrar cobro' : 'Registrar pago', () => abrir('pago', x))}
-                  {falta === x.monto ? (
-                    <>
-                      {boton('Editar', () => abrir('editar', x), true, true)}
-                      {boton('Eliminar', () => abrir('borrar', x), true, true)}
-                    </>
-                  ) : (
-                    <Text style={{ color: c.gris }}>
-                      Para corregir un abono, elimínalo en Movimientos y vuelve a registrarlo.
-                    </Text>
+                  {!sinPagos &&
+                    datos
+                      .filter((m) => m.deudaId === x.id)
+                      .map((m) => (
+                        <Text key={m.id} style={{ color: c.gris }}>
+                          {fechaTexto(m.mes, m.dia)} · {pesos(m.monto)}
+                        </Text>
+                      ))}
+                  {!sinPagos && (
+                    <View style={{ backgroundColor: c.menta, borderRadius: 6, height: 6 }}>
+                      <View
+                        style={{
+                          height: 6,
+                          borderRadius: 6,
+                          width: `${100 * (1 - falta / x.monto)}%`,
+                          backgroundColor: c.verde,
+                        }}
+                      />
+                    </View>
                   )}
+                  {falta > 0 &&
+                    boton(
+                      cobrar ? 'Registrar cobro' : 'Registrar pago',
+                      () => abrir('pago', x),
+                      true,
+                      true,
+                    )}
                 </>
               )}
             </View>
@@ -281,11 +395,13 @@ export function Limites({
   plan,
   guardar,
   categorias,
+  children,
 }: {
   c: Paleta
   plan: Presupuesto
   guardar: (v: Presupuesto) => void
   categorias: string[]
+  children?: React.ReactNode
 }) {
   const { campo, boton } = controles(c)
   const [editar, set] = useState(false)
@@ -293,16 +409,21 @@ export function Limites({
     [ahorro, a] = useState('')
   const [limites, l] = useState(new Map<string, string>())
   if (!editar)
-    return boton(
-      'Editar presupuesto',
-      () => {
-        m(String(plan.meta))
-        a(String(plan.reserva))
-        l(new Map(categorias.map((k) => [k, String(plan.limites.get(k) ?? '')])))
-        set(true)
-      },
-      true,
-      true,
+    return (
+      <>
+        {children}
+        {boton(
+          'Editar presupuesto',
+          () => {
+            m(String(plan.meta))
+            a(String(plan.reserva))
+            l(new Map(categorias.map((k) => [k, String(plan.limites.get(k) ?? '')])))
+            set(true)
+          },
+          true,
+          true,
+        )}
+      </>
     )
   const objetivo = montoCLP(meta),
     reserva = ahorro.trim() === '0' ? 0 : montoCLP(ahorro)
@@ -316,13 +437,18 @@ export function Limites({
       {campo('Meta de ahorro', meta, m)}
       {campo('Ahorro reservado', ahorro, a)}
       <Text style={{ color: c.gris, lineHeight: 20 }}>
-        Solo la reserva reduce el saldo disponible del mes. Usa 0 para quitarla. Deja un límite vacío
-        para eliminarlo.
+        La reserva reduce tu saldo disponible. Usa 0 para quitarla.
       </Text>
+      {!!limites.size && <Text style={{ color: c.gris }}>Deja un límite vacío para quitarlo.</Text>}
       {[...limites].map(([k, s]) => campo('Límite · ' + k, s, (v) => l(new Map(limites).set(k, v))))}
       {!ok && (
         <Text style={{ color: c.gris }}>
-          Revisa los importes. Usa pesos enteros, hasta $99.999.999 y una meta mayor que cero.
+          {!objetivo
+            ? 'Revisa la meta.'
+            : reserva === null
+              ? 'Revisa la reserva.'
+              : 'Revisa el límite de ' + [...valores].find(([, v]) => !v)?.[0] + '.'}{' '}
+          Usa pesos enteros hasta $99.999.999.
         </Text>
       )}
       {boton(

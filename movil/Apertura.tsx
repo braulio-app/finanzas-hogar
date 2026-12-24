@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Animated, AccessibilityInfo, AppState, Text, Platform } from 'react-native'
 import { Moon, Sun, Sunset } from 'lucide-react-native'
 import { contador, pesos, saludoDelDia } from './finanzas'
@@ -78,10 +78,12 @@ export function Saludo({
   reducido,
   oscuro,
   visible,
+  azul,
 }: {
   reducido: boolean | null
   oscuro: boolean
   visible: boolean
+  azul: boolean
 }) {
   const [hora] = useState(() => new Date().getHours())
   const opacidad = useRef(new Animated.Value(0)).current
@@ -99,7 +101,7 @@ export function Saludo({
     return () => animacion.stop()
   }, [reducido, opacidad])
   const Icon = hora < 12 ? Sun : hora < 20 ? Sunset : Moon
-  const color = oscuro ? '#B3EDCF' : '#366858'
+  const color = azul ? (oscuro ? '#A1C6EA' : '#30598D') : oscuro ? '#AAE988' : '#306B18'
   if (fin || !visible) return null
   return (
     <Animated.View
@@ -113,7 +115,7 @@ export function Saludo({
         paddingHorizontal: 12,
         overflow: 'hidden',
         height: opacidad.interpolate({ inputRange: [0, 1], outputRange: [0, 36] }),
-        backgroundColor: oscuro ? '#16332a' : '#EAF6EF',
+        backgroundColor: azul ? (oscuro ? '#112035' : '#E0E9F6') : oscuro ? '#263E1D' : '#E4F5DA',
       }}
     >
       <Icon size={16} color={color} strokeWidth={1.6} />
