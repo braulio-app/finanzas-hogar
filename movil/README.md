@@ -1,4 +1,4 @@
-# Finanzas del Hogar · demo móvil 3.2
+# Finanzas del Hogar · acceso con Google en la vista móvil
 
 [Plan de trabajo, seguridad, escáner Premium y asistente](docs/plan-3-1.md)
 
@@ -14,9 +14,18 @@ Versión de prueba de React Native y Expo para Android e iOS. Capturas de la ver
 
 Desde esta carpeta con Node 24.12 o superior de la rama 24 y npm, ejecuta `npm ci`, luego `npm run check` y `npm test`. Usa `npm run android` con un emulador configurado o `npm run ios` en macOS con Xcode y un simulador. Requiere un cliente Expo compatible con el SDK 58. Para revisar el diseño en el navegador usa `npm run web`. Para generar la versión web con el lector ejecuta `npm run exportar-web`. El lector usa el código de `../app/src/archivoBoleta.js` y `../app/src/boletaReconocimiento.js`. Conserva la estructura del repositorio.
 
+## Acceso con Google
+
+En el mismo Codespace, la configuración de Expo recupera de `../app/.env.local` solo la configuración web pública del proyecto Firebase. También se puede indicar la clave web en `EXPO_PUBLIC_FIREBASE_API_KEY`. No incluir claves administrativas, secretos OAuth ni cuentas de servicio. Usar Node 24.12 o superior de la rama 24 y ejecutar `npm ci` al actualizar las dependencias.
+
+- **Chrome**. Ejecutar `npm run web -- --port 5173` y abrir el puerto privado en una pestaña de Chrome. El dominio exacto del puerto debe aparecer en Firebase Authentication entre los dominios autorizados. Al pulsar Continuar con Google, el SDK abre una ventana para elegir cuenta. En el primer ingreso elegir la moneda. Para salir, abrir Mi perfil → Cerrar sesión → Confirmar cierre.
+- **Privacidad**. El acceso real utiliza Firebase Authentication en memoria. Al recargar se pide iniciar sesión de nuevo. La moneda se recuerda en el almacenamiento local de este dispositivo por identificador de usuario. No se escriben movimientos ni preferencias en el Firestore real. Google y Firebase sí procesan la identidad al iniciar sesión.
+- **Android**. Se prepara el paquete `com.braulioapp.finanzashogar`. Para habilitar el botón en un binario propio, registrar el paquete en Firebase, añadir las huellas SHA-1 y SHA-256 del certificado de la compilación que se probará y habilitar Google. Usar el ID de cliente OAuth web de ese proyecto mediante `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` o el archivo actualizado `movil/google-services.json` local e ignorado por Git. La clave pública web también debe estar disponible al compilar. Crear un nuevo binario con el módulo nativo de Google y probarlo en Android. Expo Go y el cliente iOS conservan la demo.
+- **Pruebas manuales pendientes en equipo real**. Probar aceptar y cancelar el acceso, cerrar sesión, entrar con una segunda cuenta, volver a la primera y comprobar que se conserva solo su moneda. No introducir datos financieros reales.
+
 ## Primera apertura
 
-En la vista previa habitual se puede **Empezar en cero** con cualquiera de las veinte monedas. Al cambiar a CLP se mantiene el libro vacío. **Abrir demostración** carga los ejemplos de febrero con CLP. En Ajustes → Mis monedas se puede elegir la principal y activar otra moneda sin convertir el historial. Salir desmonta toda la sesión. En ambas opciones los cambios son temporales y las fechas de referencia son de prueba.
+Tras iniciar sesión o sin configuración de Google se puede **Empezar en cero** con cualquiera de las veinte monedas. Al cambiar a CLP se mantiene el libro vacío. **Abrir demostración** carga los ejemplos de febrero con CLP. En Ajustes → Mis monedas se puede elegir la principal y activar otra moneda sin convertir el historial. Salir desmonta toda la sesión. En ambas opciones los movimientos son temporales y las fechas de referencia son de prueba.
 
 ### Laboratorio de perfiles
 
@@ -39,14 +48,14 @@ Comprobar que A elige UYU, registra un ingreso de prueba y sale. B elige CUP y n
 
 ## Guía de la demo
 
-Usa solo datos ficticios. La demo móvil es independiente de la web de producción y usa febrero de 2026 con el día 18 seleccionado. Los datos viven en memoria y se pierden al recargar. Cerrar demo descarta todas las pruebas, incluidas las deudas, cuentas y reservas. No hay sesión real, conexión bancaria, sincronización, cobros ni avisos del sistema. La captura desde cámara o galería depende del navegador y todavía no está integrada en el cliente nativo.
+Usa solo datos ficticios. La demo móvil es independiente de la web de producción y usa febrero de 2026 con el día 18 seleccionado. Los datos viven en memoria y se pierden al recargar. Cerrar demo descarta todas las pruebas, incluidas las deudas, cuentas y reservas. La demo sin cuenta no ofrece conexión bancaria, sincronización, cobros ni avisos del sistema. La captura desde cámara o galería depende del navegador y todavía no está integrada en el cliente nativo.
 
 ### Uso diario
 
 | Acceso | Acción |
 | --- | --- |
 | Tres líneas | Abre Finanzas, Planificación y Configuración. Toca Mi perfil para acceder a Cuenta y acceso. |
-| Cuenta y acceso | Muestra el perfil de demostración y permite cerrar la demo con confirmación. |
+| Cuenta y acceso | Permite cerrar la sesión o la demo con confirmación. |
 | Ajustes | Agrupa Apariencia, Mis monedas, Seguridad y privacidad y el estado de las copias de seguridad. No se crean respaldos. |
 | Ajustes → Apariencia | Selecciona Verde o Azul, después Sistema, Claro u Oscuro. Los colores de ingresos y gastos conservan su significado. |
 | Inicio | Muestra el saldo disponible. El saludo se desvanece y el contador dura 650 ms. La preferencia de movimiento reducido evita las animaciones de apertura. |
@@ -81,6 +90,6 @@ El comando `npm run preparar-lector` instala las dependencias bloqueadas de `lec
 
 ### Pendiente antes de publicar
 
-Probar teclado, accesibilidad y permisos en equipos físicos. Verificar dependencias y preparar paquetes firmados. Integrar autenticación, persistencia y aislamiento entre usuarios antes de utilizar datos reales. El historial avanzado, las cuotas automáticas, los avisos del dispositivo, la captura y lectura nativas, la sincronización de metas y monedas y las compras siguen pendientes.
+Probar teclado, accesibilidad y permisos en equipos físicos. Verificar dependencias y preparar paquetes firmados. Completar la validación del acceso nativo y la persistencia con aislamiento entre usuarios antes de utilizar datos reales. El historial avanzado, las cuotas automáticas, los avisos del dispositivo, la captura y lectura nativas, la sincronización de metas y monedas y las compras siguen pendientes.
 
 En la revisión de esta versión, `npm audit` informó de seis alertas moderadas y dos altas en la instalación móvil. Afectan a las cadenas de Expo con `minimatch` y de `react-native-svg` con `css-what` y `domutils`. No se admiten SVG aportados por el usuario en el lector. npm no ofrece una corrección compatible para todas las cadenas y propone retroceder a Expo 52 para una de ellas. Revisar y probar versiones compatibles antes de publicar. La auditoría independiente de `lector/` no informó de vulnerabilidades.

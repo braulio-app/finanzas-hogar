@@ -194,6 +194,8 @@ const programa = [
   'Movimientos recurrentes',
 ]
 function Hogar({ inicial: divisaInicial, ejemplo, uid, salir }: SesionHogar) {
+  const conGoogle = !!uid && acceso?.modo === 'google'
+  const cierre = conGoogle ? 'Cerrar sesión' : 'Cerrar demo'
   const { width, height, fontScale } = useWindowDimensions()
   const [modo, tema] = useState<(typeof opciones)[number]>('Sistema')
   const sistema = useColorScheme()
@@ -561,7 +563,11 @@ function Hogar({ inicial: divisaInicial, ejemplo, uid, salir }: SesionHogar) {
           <UserRound color={c.verde} size={32} strokeWidth={1.5} />
           <Text style={t(21, 700)}>Mi perfil</Text>
           <Text style={t(16, 500, c.gris)}>
-            {uid ? 'Prueba 3.2 · Cuenta simulada' : 'Demo 3.2 · Sin cuenta conectada'}
+            {conGoogle
+              ? 'Google · Sesión iniciada'
+              : uid
+                ? 'Cuenta simulada'
+                : 'Demo · Sin cuenta conectada'}
           </Text>
           <Text style={t(14, 400, c.gris)}>
             Solo datos ficticios. Tus cambios se pierden al recargar.
@@ -570,11 +576,11 @@ function Hogar({ inicial: divisaInicial, ejemplo, uid, salir }: SesionHogar) {
         {accion('Seguridad y privacidad', () => navegar('Seguridad y privacidad'))}
         <Pressable
           accessibilityRole="button"
-          onPress={() => abrir('Cerrar demo')}
+          onPress={() => abrir(cierre)}
           style={{ ...fila, ...centro, gap: 9, minHeight: 48 }}
         >
           <LogOut color={dark ? '#FFB3AD' : '#AC2939'} size={20} />
-          <Text style={t(16, 600, dark ? '#FFB3AD' : '#AC2939')}>Cerrar demo</Text>
+          <Text style={t(16, 600, dark ? '#FFB3AD' : '#AC2939')}>{cierre}</Text>
         </Pressable>
       </>
     ) : pagina === 'Ajustes' ? (
@@ -1493,14 +1499,14 @@ function Hogar({ inicial: divisaInicial, ejemplo, uid, salir }: SesionHogar) {
                   )}
                 </>
               )}
-            {modal === 'Cerrar demo' && (
+            {modal === cierre && (
               <Text style={t(16)}>
                 {uid
                   ? 'Se borrarán los movimientos de prueba y se conservará la moneda principal.'
                   : 'Se borrarán todos los cambios de prueba.'}
               </Text>
             )}
-            {modal === 'Cerrar demo' && accion('Cerrar demostración', salir)}
+            {modal === cierre && accion(conGoogle ? 'Confirmar cierre' : 'Cerrar demostración', salir)}
             {detalle && (modal === 'Detalle del movimiento' || modal === 'Eliminar movimiento') && (
               <>
                 <View

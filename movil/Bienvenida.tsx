@@ -11,6 +11,7 @@ import { acceso } from './acceso'
 type Sesion = { inicial: Moneda; ejemplo: boolean; uid?: string }
 export type Entrada = Sesion & { salir: () => void }
 export function Bienvenida({ children }: { children: (sesion: Entrada) => React.ReactNode }) {
+  const real = acceso?.modo === 'google'
   const oscuro = useColorScheme() === 'dark'
   const c = paleta('Verde', oscuro)
   const { boton } = controles(c)
@@ -43,7 +44,7 @@ export function Bienvenida({ children }: { children: (sesion: Entrada) => React.
       esperar(false)
     }
   }
-  async function google(perfil: 'A' | 'B') {
+  async function google(perfil?: 'A' | 'B') {
     if (!acceso || ocupado) return
     esperar(true)
     avisar('')
@@ -52,9 +53,16 @@ export function Bienvenida({ children }: { children: (sesion: Entrada) => React.
       const inicial = await acceso.leer(id)
       identificar(id)
       if (inicial) entrar({ uid: id, inicial, ejemplo: false })
-    } catch {
+    } catch (e) {
       await acceso.salir().catch(() => {})
-      avisar('No se pudo abrir el perfil. Revisa los emuladores.')
+      const codigo = (e as { code?: string })?.code
+      if (!real) avisar('No se pudo abrir el perfil. Revisa los emuladores.')
+      else if (codigo === 'auth/popup-blocked')
+        avisar('Permite ventanas emergentes y vuelve a intentarlo.')
+      else if (codigo === 'auth/unauthorized-domain')
+        avisar('Autoriza este dominio en Firebase Authentication.')
+      else if (codigo !== 'auth/popup-closed-by-user' && codigo !== 'auth/cancelled-popup-request')
+        avisar('No se pudo iniciar sesión con Google. Revisa la conexión y vuelve a intentarlo.')
     } finally {
       esperar(false)
     }
@@ -101,9 +109,16 @@ export function Bienvenida({ children }: { children: (sesion: Entrada) => React.
             }}
           >
             <Text style={{ color: c.tinta, fontFamily: 'Roboto_700Bold', fontSize: 26 }}>
-              {acceso && !uid ? 'Acceso de prueba' : '¿Qué moneda utilizas?'}
+              {acceso && !uid ? (real ? 'Inicia sesión' : 'Acceso de prueba') : '¿Qué moneda utilizas?'}
             </Text>
-            {acceso && !uid ? (
+            {real && !uid ? (
+              <>
+                <Text style={{ fontSize: 16, color: c.gris, lineHeight: 22 }}>
+                  Tu moneda se recordará en este dispositivo. Los movimientos siguen en modo de prueba.
+                </Text>
+                {boton('Continuar con Google', () => google(), !ocupado)}
+              </>
+            ) : acceso && !uid ? (
               <>
                 <Text style={{ fontSize: 16, color: c.gris, lineHeight: 22 }}>
                   Usa una cuenta ficticia del emulador. Solo se guarda tu moneda.

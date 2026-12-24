@@ -1,3 +1,4 @@
+import { sesionGoogle } from './sesion'
 import { initializeApp } from 'firebase/app'
 import {
   connectAuthEmulator,
@@ -6,6 +7,8 @@ import {
   initializeAuth,
   onAuthStateChanged,
   signInWithCredential,
+  signInWithPopup,
+  browserPopupRedirectResolver,
   signOut,
 } from 'firebase/auth'
 import {
@@ -36,7 +39,9 @@ function local(): Acceso {
     return doc(db, 'usuarios', uid, 'configuracion', 'movil')
   }
   return {
+    modo: 'emulador',
     async iniciar(perfil) {
+      if (!perfil) throw Error('Elige una cuenta ficticia.')
       // Identidades ficticias admitidas exclusivamente por Firebase Auth Emulator.
       const cuenta = JSON.stringify({
         sub: 'demo-' + perfil,
@@ -67,9 +72,16 @@ function local(): Acceso {
     },
   }
 }
-export const acceso: Acceso | null =
-  process.env.EXPO_PUBLIC_EMULADORES === '1' &&
-  typeof window !== 'undefined' &&
-  ['localhost', '127.0.0.1'].includes(window.location.hostname)
-    ? local()
-    : null
+function navegador(): Acceso | null {
+  if (typeof window === 'undefined') return null
+  if (process.env.EXPO_PUBLIC_EMULADORES === '1') {
+    return ['localhost', '127.0.0.1'].includes(window.location.hostname) ? local() : null
+  }
+  if (!window.isSecureContext) return null
+  return sesionGoogle((auth) => {
+    const proveedor = new GoogleAuthProvider()
+    proveedor.setCustomParameters({ prompt: 'select_account' })
+    return signInWithPopup(auth, proveedor, browserPopupRedirectResolver)
+  })
+}
+export const acceso = navegador()
